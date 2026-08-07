@@ -38,4 +38,4 @@ npx playwright test
 ```
 
 ## ライセンス
-未定
+MIT
