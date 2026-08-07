@@ -1,0 +1,91 @@
+# puyoLoop ハンドオーバーメモ
+
+## 目的
+このファイルは、フェーズ完了時の状況・実装内容・残タスクを記録する。
+人間とAIエージェントの双方が、コンテキスト0%の状態からでも再開可能にする。
+
+## 更新ルール
+- **フェーズ完了時**に必ず本ファイルを更新する
+- 内容: 方針(計画) → 実装(実行) → 結果 → 残タスク → 実行コマンド
+- マスターAGENTS.md / プロジェクトAGENTS.md の「ハンドオーバー運用」ルールに従う
+
+---
+
+## プロジェクト概要
+- Windows11 ブラウザで動く「ぷよぷよ風 落ち物パズル」Webアプリ
+- バックエンド: Python 3.11 / FastAPI / SQLite(SQLAlchemy)
+- フロントエンド: HTML/CSS/JS(vanilla Canvas)。Next.js は後期検討
+- テイスト: ポップで可愛く。ターゲットユーザー: 家族
+- 勝敗方式: B（おじゃまぷよ対戦）で確定
+
+## GitHub運用（確定済み）
+- リモート: `https://github.com/t-tani-it/puyoLoop`（**public**）
+- 認証: **HTTPS方式 + gh CLI**。ブランチ: main
+- ユーザー: t-tani-it / コミットメール: t-tani-it@users.noreply.github.com
+- GitHubリポジトリ作成時は `--public` を指定
+
+---
+
+## フェーズ状況
+
+### 1. 骨格一式
+- 状態: 完了
+- 内容: AGENTS.md, README, .gitignore, Docker(backend/frontend), docker-compose, CIワークフロー, docs/architecture.md
+
+### 2. ゲームロジック / アプリ基盤
+- 状態: 完了
+- 内容: config / db / models / schemas / main + game/(board piece logic judge ai game)
+
+### 3. ゲーム・ユーザー・スコアAPI
+- 状態: 完了
+- 内容: api/{game,health,scores,users}、requirements/pyproject/pytest.ini/Dockerfile
+
+### 4. フロントエンド
+- 状態: 完了
+- 内容: static/(index html css js) スタート画面・ゲーム画面、Playwrightテスト
+
+### 5. テスト整備
+- 状態: 完了
+- 内容: backend/tests/ 一式。**39件成功、カバレッジ92.8%** / ruff通過 / Playwright3件成功
+
+### 6. GitHub移管
+- 状態: 完了
+- 内容: リポジトリpublic作成・5分割コミット・push成功
+
+---
+
+## Gitコミット履歴（5分割）
+```
+5a7440b test: バックエンドテストとカバレッジ整備
+86d052d feat: フロントエンド（スタート画面・ゲーム画面）
+4814108 feat: ゲーム・ユーザー・スコアAPI
+48eae31 feat: ゲームロジックとアプリ基盤
+3847840 chore: プロジェクト骨格
+```
+
+---
+
+## 残タスク（ロードマップ）
+- [ ] 4. ゲーム進行の本実装（自動落下・キーボード/操作での実対戦）
+- [ ] 5. コンピュータAIの強化（連鎖予測）
+- [ ] 6. 勝敗判定の本実装（配信のおじゃま等）
+- [ ] 7. 勝敗演出（アニメーション）
+- [ ] 8. スタート画面へ戻るループ
+- [ ] ゲーム終了時の scores 自動保存（user 連動）
+- [ ] ACTIVE_GAMES の永続化（インメモリのため）
+
+---
+
+## 実行コマンド
+- バックエンド起動: `backend/` で `& .venv\Scripts\python.exe -m uvicorn app.main:app --reload`
+- テスト: `backend/` で `& .venv\Scripts\python.exe -m pytest tests`
+- ruff: `& .venv\Scripts\python.exe -m ruff check app tests`
+- Playwright: `frontend/` で `npx playwright test`
+- venvパス: `puyoLoop\backend\.venv`（構築済み）
+- push: `git -C <プロジェクトパス> push -u origin main`
+
+## 留意点
+- ACTIVE_GAMES はインメモリ（再起動で消える）
+- usersテストは実DBを使い `utest_` prefix で毎回掃除
+- 公開禁止情報（ローカルパス・APIキー・個人ID・認証情報）をコードに入れない
+- official::u: 関数は単一責務・型ヒント・docstring・file header（AGENTS.md規約準拠）

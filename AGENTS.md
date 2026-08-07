@@ -29,6 +29,18 @@ OpenCode はこの AGENTS.md を参照して作業を行う。
 - GitHub へ push する前に、禁止情報が含まれていない場合は
   「公開禁止情報は含まれていません」と表示すること
 
+### GitHub 認証・リポジトリ方式（確定済み）
+- 認証は **HTTPS方式 + gh CLI** で行う（SSH やトークン直書きは用いない）
+- リポジトリは **public** で作成する
+- 既存運用：`https://github.com/t-tani-it/puyoLoop`（public）
+- 認証情報（URL・トークン）はコードや AGENTS.md に直接記述しない
+- 作成コマンド例：`gh repo create <name> --public --source . --remote origin`
+
+### ハンドオーバー運用（フェーズ完了時・必須）
+- フェーズ完了時に **`docs/handover.md`** を必ず更新する
+- 記載内容：方針（計画）→ 実装（実行）→ 結果 → 残タスク → 実行コマンド
+- これにより、人間と AI エージェントの双方がコンテキスト0%からでも再開できる
+
 ## 技術スタック
 - Python 3.11
 - FastAPI
