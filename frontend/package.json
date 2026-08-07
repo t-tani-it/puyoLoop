@@ -1,0 +1,13 @@
+{
+  "name": "puyoloop-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "puyoLoop フロントエンドのPlaywrightテスト用",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "http-server": "^14.1.1"
+  }
+}

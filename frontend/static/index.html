@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!--
+  index.html
+  Purpose : スタート画面とゲーム画面の骨格を提供する（Why）
+  Spec     : プレイヤー名入力・難易度選択・ハイスコア表示・ゲーム盤面を実装（What）
+  Assumption: バックエンドAPIは同一オリジン /api で利用する（Assumption）
+  I/O      : ブラウザで表示される静的HTML（I/O）
+  Caution  : ローカルパス・シークレットを含めないこと（Caution）
+  FutureWork: 勝敗演出・アニメーション、おじゃまぷよ描画（Future Work）
+  ChangeLog: 2026-08-07 ゲーム画面追加（Change Log）
+-->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>puyoLoop</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- スタート画面 -->
+  <main id="start-screen">
+    <h1 class="title">ぷよループ</h1>
+    <section class="panel">
+      <div class="player-name">
+        <label for="player-name">プレイヤー名：</label>
+        <input id="player-name" type="text" maxlength="20" placeholder="なまえ" autocomplete="off" />
+      </div>
+      <div class="difficulty">
+        <label for="difficulty">難易度：</label>
+        <select id="difficulty">
+          <option value="1">1（かんたん）</option>
+          <option value="2">2</option>
+          <option value="3" selected>3（ふつう）</option>
+          <option value="4">4</option>
+          <option value="5">5（むずかしい）</option>
+        </select>
+      </div>
+      <button id="start-btn" type="button">スタート</button>
+      <div class="highscore">
+        <h2>ハイスコア</h2>
+        <ul id="highscore-list">
+          <li>取得中…</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ゲーム画面 -->
+  <main id="game-screen" class="hidden">
+    <div class="game-header">
+      <span id="game-status">対戦中</span>
+      <span id="score-display">スコア: 0</span>
+    </div>
+    <div class="boards">
+      <div class="board-col">
+        <h3>あなた</h3>
+        <canvas id="player-canvas" width="180" height="390"></canvas>
+      </div>
+      <div class="board-col">
+        <h3>コンピュータ</h3>
+        <canvas id="computer-canvas" width="180" height="390"></canvas>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="move-left" type="button">⇦</button>
+      <button id="move-right" type="button">⇨</button>
+      <button id="rotate-btn" type="button">回転</button>
+      <button id="drop-btn" type="button">落下</button>
+      <button id="back-btn" type="button">もどる</button>
+    </div>
+  </main>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

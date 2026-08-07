@@ -1,0 +1,146 @@
+/*
+ * style.css
+ * Purpose : スタート画面・ゲーム画面のスタイルを提供する（Why）
+ * Spec     : ポップで可愛い配色、画面のレイアウトを定義する（What）
+ * Assumption: HTMLのid/classに対応する（Assumption）
+ * I/O      : ブラウザに反映される CSS（I/O）
+ * Caution  : ローカル情報を含めないこと（Caution）
+ * FutureWork: 勝敗演出のアニメーションを追加（Future Work）
+ * ChangeLog: 2026-08-07 ゲーム画面レイアウト追加（Change Log）
+ */
+
+/* 全体のベーススタイル：ポップで可愛い色合い */
+body {
+  margin: 0;
+  font-family: "Hiragino Maru Gothic ProN", "MS Gothic", sans-serif;
+  background: linear-gradient(135deg, #ffe3f0, #e3f0ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1rem;
+}
+
+/* タイトル文字の装飾 */
+.title {
+  font-size: 2.5em;
+  color: #ff6bb6;
+  text-shadow: 2px 2px 0 #fff;
+  margin-bottom: 0.3em;
+  text-align: center;
+}
+
+/* 操作パネル：角丸と枠線でかわいく */
+.panel {
+  background: #fff;
+  border-radius: 24px;
+  padding: 2em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  text-align: center;
+  min-width: 300px;
+}
+
+.player-name,
+.difficulty {
+  margin-bottom: 1em;
+}
+
+.player-name input {
+  padding: 0.4em;
+  border: 2px solid #ffb0d0;
+  border-radius: 8px;
+  font-size: 1em;
+}
+
+select {
+  padding: 0.4em;
+  border: 2px solid #ffb0d0;
+  border-radius: 8px;
+  font-size: 1em;
+}
+
+/* スタートボタンの配色 */
+#start-btn {
+  font-size: 1.2em;
+  padding: 0.6em 1.6em;
+  border: none;
+  border-radius: 999px;
+  background: #ff6bbd;
+  color: #fff;
+  cursor: pointer;
+  margin-bottom: 1em;
+}
+
+#start-btn:hover {
+  background: #ff85c9;
+}
+
+/* ハイスコア一覧の余白 */
+.highscore ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.highscore li {
+  padding: 0.2em 0;
+  border-bottom: 1px dashed #ffd0e5;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ゲーム画面 */
+#game-screen {
+  text-align: center;
+  width: 100%;
+  max-width: 520px;
+}
+
+.game-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 0.5em 0.5em;
+  font-weight: bold;
+  color: #555;
+}
+
+.boards {
+  display: flex;
+  gap: 1.5em;
+  justify-content: center;
+}
+
+.board-col h3 {
+  color: #ff6bb6;
+  margin: 0.2em 0;
+}
+
+canvas {
+  background: #fff;
+  border: 3px solid #ffb0d0;
+  border-radius: 12px;
+}
+
+.controls {
+  margin-top: 1em;
+  display: flex;
+  gap: 0.5em;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.controls button {
+  padding: 0.6em 1em;
+  border: none;
+  border-radius: 999px;
+  background: #6bb7ff;
+  color: #fff;
+  font-size: 1em;
+  cursor: pointer;
+}
+
+.controls button:hover {
+  background: #85c8ff;
+}
