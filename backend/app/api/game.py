@@ -84,16 +84,18 @@ def move_game(
     if game is None:
         raise HTTPException(status_code=404, detail="game not found")
 
-    # プレイヤーの手を配置する（配置位置の下から積む）
-    player_col = payload.col
-    if not 0 <= player_col < game.player_board.cols:
+    # プレイヤーの2個組ピースを配置する（落下・回転適用後）
+    target_col = payload.col
+    if not 0 <= target_col < game.player_board.cols:
         raise HTTPException(status_code=400, detail="invalid column")
-    target_row = game.player_board.drop_row(player_col)
-    if target_row >= game.player_board.rows:
+    lockable, _cells = game.lock_player_piece(
+        target_col, payload.rotation, payload.color
+    )
+    if not lockable:
         # 配置不可能＝敗北
+        game.over = True
         return _to_response(game_id, game)
 
-    game.player_board.set_cell(target_row, player_col, payload.color)
     game.apply_player_result(game.player_board.grid)
 
     # ゲームが終了していなければコンピュータの手を実行する

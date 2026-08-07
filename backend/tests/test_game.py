@@ -61,3 +61,51 @@ def test_game_over_flag_when_player_overflow() -> None:
     result = game.apply_player_result(game.player_board.grid)
     assert game.over is True
     assert result is not None
+
+
+def test_lock_player_piece_horizontal_two_cells() -> None:
+    """回転0度（横2個）のピースが2セル配置されることを確認する。"""
+    game = Game()
+    ok, cells = game.lock_player_piece(col=2, rotation=0, color=1)
+    assert ok is True
+    assert cells is not None
+    assert len(cells) == 2
+    # 下端に横並びで2セル配置される
+    assert (game.player_board.rows - 1, 2) in cells
+    assert (game.player_board.rows - 1, 3) in cells
+    assert game.player_board.column_height(2) == 1
+    assert game.player_board.column_height(3) == 1
+
+
+def test_lock_player_piece_vertical_two_cells() -> None:
+    """回転90（縦）のピースが上下2セル配置されることを確認する。"""
+    game = Game()
+    ok, cells = game.lock_player_piece(col=4, rotation=90, color=2)
+    assert ok is True
+    assert cells is not None
+    assert len(cells) == 2
+    bottom = game.player_board.rows - 1
+    assert (bottom, 4) in cells
+    assert (bottom - 1, 4) in cells
+    assert game.player_board.column_height(4) == 2
+
+
+def test_lock_player_piece_beyond_column() -> None:
+    """列範囲外では配置不可（False）になることを確認する。"""
+    game = Game()
+    ok, cells = game.lock_player_piece(
+        col=game.player_board.cols - 1, rotation=0, color=0
+    )
+    assert ok is False
+    assert cells is None
+
+
+def test_lock_player_piece_stacks_on_existing() -> None:
+    """既存ぷよの上に積み上がることを確認する。"""
+    game = Game()
+    bottom = game.player_board.rows - 1
+    game.player_board.set_cell(bottom, 1, 0)
+    ok, cells = game.lock_player_piece(col=1, rotation=0, color=3)
+    assert ok is True
+    assert cells is not None
+    assert (bottom - 1, 1) in cells

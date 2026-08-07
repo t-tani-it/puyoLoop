@@ -53,6 +53,21 @@ def test_move_game_applies_turn() -> None:
     assert move.json()["player_score"] >= 0
 
 
+def test_move_game_places_two_cells_with_rotation() -> None:
+    """回転90度の2個組が上下に配置されることを確認する。"""
+    client.post("/api/game/start", json={"difficulty": 1})
+    game_id = next(iter(game_api.ACTIVE_GAMES)) if game_api.ACTIVE_GAMES else None
+    assert game_id is not None
+    move = client.post(
+        f"/api/game/{game_id}/move", json={"col": 5, "rotation": 90, "color": 1}
+    )
+    assert move.status_code == 200
+    board = move.json()["player_board"]
+    # 下端2マス（row11/12）に配置されている
+    assert board[12][5] == 1
+    assert board[11][5] == 1
+
+
 def test_get_game_not_found() -> None:
     """存在しないゲームIDで 404 を返すことを確認する。"""
     resp = client.get("/api/game/99999")

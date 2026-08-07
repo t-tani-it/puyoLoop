@@ -12,6 +12,7 @@ from .ai import choose_move
 from .board import Board
 from .judge import is_game_over
 from .logic import resolve_chain
+from .piece import Piece
 
 
 class Game:
@@ -49,6 +50,78 @@ class Game:
         if is_game_over(self.player_board):
             self.over = True
         return result
+
+    def lock_player_piece(
+        self, col: int, rotation: int, color: int
+    ) -> tuple[bool, list[tuple[int, int]] | None]:
+        """プレイヤーの2個組ピースを盤上にロック（着地）させる。
+
+        Args:
+            col: 組の基準とする列番号。
+            rotation: 回転度数（0, 90, 180, 270）。
+            color: ぷよの色（0〜3）。
+
+        Returns:
+            tuple: (ロック可否, ロックしたセル座標リスト)。
+                配置不可能な場合は (False, None)。
+
+        Side Effects: ロック成功時、player_board のセルを変更する。
+        """
+        board = self.player_board
+        piece = Piece(color, row=-1, col=col, rotation=rotation)
+        cells = self._compute_landing(board, piece)
+        if cells is None:
+            return False, None
+        for r, c in cells:
+            board.set_cell(r, c, color)
+        return True, cells
+
+    def _compute_landing(
+        self, board: Board, piece: Piece
+    ) -> list[tuple[int, int]] | None:
+        """ピースが落下して静止する位置（セルリスト）を計算する。
+
+        Args:
+            board: 対象盤面。
+            piece: 落下させるピース（未配置状態）。
+
+        Returns:
+            ロックするセルのリスト。配置不可能なら None。
+
+        Side Effects: なし（盤面を変更しない）。
+        """
+        offsets = piece.offsets()
+        last_row = board.rows - 1
+        # 全オフセットが盤内に置ける基本列かをチェック
+        for _, dc in offsets:
+            place_col = piece.col + dc
+            if not 0 <= place_col < board.cols:
+                return None
+
+        # 段落下：下へ1行下がれる限り落下し、停止地点が着地位置
+        base_row = -1
+        while True:
+            next_base = base_row + 1
+            can_move = True
+            for dr, dc in offsets:
+                r = next_base + dr
+                c = piece.col + dc
+                if r > last_row or (0 <= r < board.rows and not board.is_empty(r, c)):
+                    can_move = False
+                    break
+            if not can_move:
+                break
+            base_row = next_base
+
+        # 着地後に盤外（最上部超え）となれば配置不能
+        if base_row < 0:
+            return None
+        cells = [(base_row + dr, piece.col + dc) for dr, dc in offsets]
+        if any(r < 0 for r, _ in cells):
+            return None
+        if any(r >= board.rows for r, _ in cells):
+            return None
+        return cells
 
     def apply_computer_turn(self, color: int) -> dict:
         """コンピュータの手を適用する。
