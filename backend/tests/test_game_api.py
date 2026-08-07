@@ -81,8 +81,26 @@ def test_start_game_id_increments() -> None:
     assert len(game_api.ACTIVE_GAMES) == before + 1
 
 
-def _extract_id() -> int | None:
+def _extract_id_dup() -> int | None:
     """現在のアクティブゲームID（最後の）を取得する。"""
     if not game_api.ACTIVE_GAMES:
         return None
     return max(game_api.ACTIVE_GAMES.keys())
+
+
+def test_place_is_impossible_ends_with_lose() -> None:
+    """配置不能でプレイヤー敗北（result=-lose）となることを確認する。"""
+    client.post("/api/game/start", json={"difficulty": 1})
+    game_id = next(iter(game_api.ACTIVE_GAMES)) if game_api.ACTIVE_GAMES else None
+    assert game_id is not None
+    game = game_api.ACTIVE_GAMES[game_id]
+    for c in range(game.player_board.cols):
+        for r in range(game.player_board.rows):
+            game.player_board.set_cell(r, c, r % 4)
+    resp = client.post(
+        f"/api/game/{game_id}/move", json={"col": 5, "rotation": 0, "color": 1}
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["over"] is True
+    assert body["result"] == "lose"

@@ -1,13 +1,14 @@
 # ---------------------------------------------------------------
 # test_game.py
 # Purpose : 対戦進行 Game クラスを検証する（Why）
-# Spec     : プレイヤー結果反映・コンピュータの手・勝敗結果を確認（What）
+# Spec     : プレイヤー結果反映・コンピュータの手・勝敗結果・おじゃま配信を確認（What）
 # Assumption: difficulty は 1〜5（Assumption）
 # I/O      : pytest テストケース（I/O）
 # Caution  : 内部盤面は row0 が最上行（Caution）
 # FutureWork: おじゃま送りの詳細シナリオを追加（Future Work）
 # ChangeLog: 2026-08-07 初版作成（Change Log）
-# -------------------------------------------------------
+#            2026-08-07 おじゃま配信・死亡優先の勝敗判定テストを追加（Change Log）
+# ---------------------------------------------------------------
 from app.game.board import Board
 from app.game.game import Game
 
@@ -30,12 +31,10 @@ def test_game_initial_state() -> None:
 def test_apply_player_result_scores() -> None:
     """プレイヤーの消去がスコアに反映されることを確認する。"""
     game = Game(difficulty=3)
-    # 縦4連結を盤面に作成する
     _fill_column_4_colors(game.player_board, 0)
     result = game.apply_player_result(game.player_board.grid)
     assert result["max_chain"] == 1
     assert game.player_score > 0
-    # 消去により盤面は空に近くなる
     assert game.player_board.column_height(0) == 0
 
 
@@ -55,7 +54,6 @@ def test_result_draw() -> None:
 def test_game_over_flag_when_player_overflow() -> None:
     """プレイヤー盤面が最上行まで埋まった場合 over になる。"""
     game = Game()
-    # gravity後も最上行が埋まるよう、列0を全行埋める（重力後も残る）
     for r in range(game.player_board.rows):
         game.player_board.set_cell(r, 0, r % 2)
     result = game.apply_player_result(game.player_board.grid)
@@ -70,7 +68,6 @@ def test_lock_player_piece_horizontal_two_cells() -> None:
     assert ok is True
     assert cells is not None
     assert len(cells) == 2
-    # 下端に横並びで2セル配置される
     assert (game.player_board.rows - 1, 2) in cells
     assert (game.player_board.rows - 1, 3) in cells
     assert game.player_board.column_height(2) == 1
@@ -78,7 +75,7 @@ def test_lock_player_piece_horizontal_two_cells() -> None:
 
 
 def test_lock_player_piece_vertical_two_cells() -> None:
-    """回転90（縦）のピースが上下2セル配置されることを確認する。"""
+    """回転90（縦）のピックが上下2セル配置されることを確認する。"""
     game = Game()
     ok, cells = game.lock_player_piece(col=4, rotation=90, color=2)
     assert ok is True
@@ -109,3 +106,87 @@ def test_lock_player_piece_stacks_on_existing() -> None:
     assert ok is True
     assert cells is not None
     assert (bottom - 1, 1) in cells
+
+
+def test_computer_chain_sends_garbage_to_player() -> None:
+    """コンピュータの連鎖でプレイヤーへおシャマが配信されることを確認する。"""
+    game = Game(difficulty=1)
+    for row in range(9, 13):
+        game.computer_board.set_cell(row, 0, 2)
+    game.apply_computer_turn(color=2)
+    garbage_count = sum(
+        1
+        for r in range(game.player_board.rows)
+        for c in range(game.player_board.cols)
+        if game.player_board.get(r, c) == -1
+    )
+    assert garbage_count > 0
+
+
+def _board_full(game: Game) -> None:
+    """board要素調整のためプレイヤー盤を満杯にする。"""
+    for c in range(game.player_board.cols):
+        for r in range(game.player_board.rows):
+            game.player_board.set_cell(r, c, r % 4)
+
+
+def test_player_dead_by_garbage_result_lose() -> None:
+    """飽死でプレイヤーが死亡し、スコアが高くても lose になる。"""
+    game = Game(difficulty=1)
+    _board_full(game)
+    game._apply_garbage(game.player_board, 1)
+    assert game.player_dead is True
+    assert game.over is True
+    assert game.result() == "lose"
+
+
+def test_computer_dead_result_win() -> None:
+    """コンピュータが死亡すれば win になる。"""
+    game = Game(difficulty=1)
+    for c in range(game.computer_board.cols):
+        for r in range(game.computer_board.rows):
+            game.computer_board.set_cell(r, c, r % 4)
+    game._apply_garbage(game.computer_board, 1)
+    assert game.computer_dead is True
+    assert game.over is True
+    assert game.result() == "win"
+
+
+def test_both_dead_result_draw() -> None:
+    """両方死亡なら draw になる。"""
+    game = Game(difficulty=1)
+    for c in range(game.player_board.cols):
+        for r in range(game.player_board.rows):
+            game.player_board.set_cell(r, c, r % 4)
+    for c in range(game.computer_board.cols):
+        for r in range(game.computer_board.rows):
+            game.computer_board.set_cell(r, c, r % 4)
+    game._apply_garbage(game.player_board, 1)
+    game._apply_garbage(game.computer_board, 1)
+    assert game.player_dead is True
+    assert game.computer_dead is True
+    assert game.result() == "draw"
+
+
+def test_garbage_distributor_even_across_columns() -> None:
+    """おシャマは6列に均等配分され、余りは左の列から+1される。"""
+    game = Game()
+    game._apply_garbage(game.player_board, 7)
+    heights = [
+        game.player_board.column_height(c) for c in range(game.player_board.cols)
+    ]
+    assert heights == [2, 1, 1, 1, 1, 1]
+    assert all(
+        game.player_board.get(game.player_board.rows - 1, c) == -1
+        for c in range(6)
+    )
+
+
+def test_garbage_not_applied_mid_operation() -> None:
+    """配置完了後にのみおシャマが配信される（操作途中では降らない）。"""
+    game = Game(difficulty=1)
+    ok, _cells = game.lock_player_piece(col=2, rotation=0, color=1)
+    assert ok is True
+    assert game.player_score == 0
+    assert game.computer_dead is False
+    assert game.player_dead is False
