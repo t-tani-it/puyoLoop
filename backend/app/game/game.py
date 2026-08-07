@@ -10,7 +10,7 @@
 # -------------------------------------------------------
 from .ai import choose_move
 from .board import Board
-from .judge import is_game_over
+from .judge import column_raises_above_top, decide_result, is_game_over
 from .logic import resolve_chain
 from .piece import Piece
 
@@ -31,6 +31,8 @@ class Game:
         self.computer_board: Board = Board()
         self.player_score: int = 0
         self.computer_score: int = 0
+        self.player_dead: bool = False
+        self.computer_dead: bool = False
         self.over: bool = False
 
     def apply_player_result(self, grid: list[list[int | None]]) -> dict:
@@ -45,10 +47,11 @@ class Game:
         result = resolve_chain(grid)
         self.player_board.grid = result["grid"]
         self.player_score += result["score"]
-        # 連鎖で発生したおじゃまをコンピュータ盤面へ送る
+        # 連鎖で発生したおじゃまをコンピュータ盤面へ均等配分する
         self._apply_garbage(self.computer_board, result["total_garbage"])
         if is_game_over(self.player_board):
-            self.over = True
+            self.player_dead = True
+        self._update_over()
         return result
 
     def lock_player_piece(
@@ -137,43 +140,84 @@ class Game:
         target_row = self.computer_board.drop_row(col)
         if target_row >= self.computer_board.rows:
             # 満杯ならゲームオーバー扱い
-            self.over = True
+            self.computer_dead = True
+            self._update_over()
             return {"grid": self.computer_board.grid, "max_chain": 0}
 
         self.computer_board.set_cell(target_row, col, color)
         result = resolve_chain(self.computer_board.grid)
         self.computer_board.grid = result["grid"]
         self.computer_score += result["score"]
+        # 連鎖で発生したおじゃまをプレイヤー盤面へ均等配分する
+        self._apply_garbage(self.player_board, result["total_garbage"])
+        self._update_over()
         return result
 
     def _apply_garbage(self, board: Board, count: int) -> None:
-        """おじゃまぷよ（-1）を盤面の下から積む。
+        """おじゃまぷよ（-1）を全列へ均等に配分して上部に積む。
+
+        配分は「base = count / cols」を全列に、余りは左列から順に +1 する。
+        列の高さが最上部(rows)を超える場合はその盤面を死亡扱いにする。
 
         Args:
             board: 対象盤面。
             count: おじゃまぷよの個数。
 
-        Side Effects: board を変更する。
+        Side Effects: board のセルを変更し、可能なら死亡フラグを立てる。
         """
-        placed = 0
-        for r in range(board.rows - 1, -1, -1):
-            if placed >= count:
-                break
-            for c in range(board.cols):
-                if placed >= count:
-                    break
-                if board.is_empty(r, c):
-                    board.set_cell(r, c, -1)
-                    placed += 1
+        if count <= 0:
+            return
+        base, rem = divmod(count, board.cols)
+        for c in range(board.cols):
+            add = base + (1 if c < rem else 0)
+            if add <= 0:
+                continue
+            if column_raises_above_top(board, c, add):
+                if board is self.player_board:
+                    self.player_dead = True
+                else:
+                    self.computer_dead = True
+                # 溢れる分は積まない（盤面は死亡で決着）
+                continue
+            self._stack_top(board, c, add)
+        self._update_over()
+
+    def _stack_top(self, board: Board, col: int, count: int) -> None:
+        """指定列の既存高さの上に count 個のおじゃまを積む。
+
+        Args:
+            board: 対象盤面。
+            col: 対象列。
+            count: 積むおじゃまの個数。
+
+        Side Effects: board のセルを変更する。
+        """
+        height = board.column_height(col)
+        start_row = board.rows - 1 - height
+        for i in range(count):
+            row = start_row - i
+            if row >= 0:
+                board.set_cell(row, col, -1)
+
+    def _update_over(self) -> None:
+        """死亡フラグに基づきゲーム終了を更新する。
+
+        Side Effects: self.over を設定する。
+        """
+        self.over = self.player_dead or self.computer_dead
 
     def result(self) -> str:
         """現在の勝敗結果を返す。
 
+        死亡を優先し、両方死亡は draw、片方のみ死亡は生存側の勝ちにする。
+        死亡が無ければスコア比較に降りる。
+
         Returns:
             str: "win" / "lose" / "draw"。
         """
-        if self.player_score > self.computer_score:
-            return "win"
-        if self.player_score < self.computer_score:
-            return "lose"
-        return "draw"
+        return decide_result(
+            self.player_dead,
+            self.computer_dead,
+            self.player_score,
+            self.computer_score,
+        )

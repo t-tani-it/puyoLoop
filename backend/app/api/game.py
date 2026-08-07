@@ -93,6 +93,7 @@ def move_game(
     )
     if not lockable:
         # 配置不可能＝敗北
+        game.player_dead = True
         game.over = True
         return _to_response(game_id, game)
 
