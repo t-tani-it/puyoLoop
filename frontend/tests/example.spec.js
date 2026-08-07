@@ -54,3 +54,21 @@ test.describe("puyoLoop ゲーム画面UI", () => {
     await expect(page.locator("#drop-btn")).toBeHidden();
   });
 });
+
+test.describe("puyoLoop 勝敗演出・ループUI", () => {
+  test("結果オーバーレイは初期表示で隠れている", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#result-overlay")).toHaveClass(/hidden/);
+  });
+
+  test("結果オーバーレイに再開・もどるボタンが定義されている", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#restart-btn")).toBeHidden();
+    await expect(page.locator("#to-start-btn")).toBeHidden();
+  });
+
+  test("コンピュータ盤面のCanvasが存在する", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#computer-canvas")).toHaveCount(1);
+  });
+});
