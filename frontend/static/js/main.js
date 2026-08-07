@@ -8,6 +8,7 @@
  * FutureWork: 連鎖演出・おじゃま描画・スタート画面ループ（Future Work）
  * ChangeLog: 2026-08-07 初版作成（Change Log）
  *            2026-08-07 自動落下・キーボード操作・2個組ピースを追加（Change Log）
+ *            2026-08-07 コンピュータ盤面描画・スコア自動保存・結果演出・再開を追加（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度
@@ -33,13 +34,17 @@ function pieceOffsets(rotation) {
 // アプリ状態
 const state = {
   gameId: null,
+  userId: null,
   playerName: "",
   difficulty: 3,
   board: [], // サーバから受け取る固定盤面（player）
+  computerBoard: [], // サーバから受け取るコンピュータ盤面
   score: 0, // プレイヤーの得点
   piece: null, // 落下中ピース {row, col, rotation, color}
   falling: false, // 落下中か（API送信の排他制御）
+  lock: false,
   over: false,
+  result: null,
   dropTimer: null,
 };
 
@@ -98,6 +103,8 @@ async function startGame() {
   state.difficulty = parseInt($("difficulty").value, 10);
 
   try {
+    // プレイヤー（user）を取得し、終了時のスコア保存に user_id を保持する
+    state.userId = await ensureUser(name);
     const resp = await fetch("/api/game/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -109,9 +116,11 @@ async function startGame() {
     const game = await resp.json();
     state.gameId = game.game_id;
     state.board = game.player_board;
+    state.computerBoard = game.computer_board;
     state.score = game.player_score;
     state.lock = false;
     state.over = false;
+    state.result = null;
     showScreen("game-screen");
     spawnPiece();
     startAutoDrop();
@@ -202,13 +211,17 @@ async function lockPiece() {
     }
     const game = await resp.json();
     state.board = game.player_board;
+    state.computerBoard = game.computer_board;
     state.score = game.player_score;
     state.lock = false;
     render();
     if (game.over) {
       state.over = true;
+      state.result = game.result;
       stopAutoDrop();
       $("game-status").textContent = `結果: ${resultLabel(game.result)}`;
+      saveScore(game.result);
+      showResult(game.result);
       return;
     }
     spawnPiece();
@@ -301,16 +314,56 @@ function onKeyDown(e) {
 /** Canvasへ2つの盤面を描画し、落下中ピースを重ねる */
 function render() {
   drawBoard("player-canvas", state.board, true);
-  drawBoard("computer-canvas", emptyBoard(), false);
+  drawBoard("computer-canvas", state.computerBoard, false);
   const scoreEl = $("score-display");
   if (scoreEl) {
     scoreEl.textContent = `スコア: ${state.score}`;
   }
 }
 
-/** 空の盤面（2次元配列）を返す（コンピュータ側のシンプル表示用） */
-function emptyBoard() {
-  return Array.from({ length: CONFIG.rows }, () => Array(CONFIG.cols).fill(null));
+/** 勝敗結果をオーバーレイ（結果演出）で表示する */
+function showResult(result) {
+  const overlay = $("result-overlay");
+  const label = $("result-label");
+  const score = $("result-score");
+  label.textContent = resultLabel(result);
+  label.className = `result-label ${result}`;
+  score.textContent = `スコア: ${state.score} 点 / 難易度: ${state.difficulty}`;
+  overlay.classList.remove("hidden");
+}
+
+/** ゲーム終了時にハイスコアへ自動保存する */
+async function saveScore(result) {
+  if (!state.userId) return;
+  try {
+    await fetch("/api/scores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        user_id: state.userId,
+        difficulty: state.difficulty,
+        score: state.score,
+        result,
+      }),
+    });
+  } catch (err) {
+    console.error("スコア保存に失敗", err);
+  }
+}
+
+/** ゲーム画面からスタート画面へ戻る（ループ） */
+function returnToStart() {
+  stopAutoDrop();
+  $("result-overlay").classList.add("hidden");
+  state.piece = null;
+  showScreen("start-screen");
+  loadHighScores();
+}
+
+/** 同じ設定でゲームを再開する */
+function restartGame() {
+  $("result-overlay").classList.add("hidden");
+  startGame();
 }
 
 /** 1つのボードをCanvasへ描画する（落下中ピースを player に重ねる） */
@@ -359,11 +412,9 @@ function showScreen(id) {
 function init() {
   loadHighScores();
   $("start-btn").addEventListener("click", startGame);
-  $("back-btn").addEventListener("click", () => {
-    stopAutoDrop();
-    showScreen("start-screen");
-    loadHighScores();
-  });
+  $("back-btn").addEventListener("click", returnToStart);
+  $("restart-btn").addEventListener("click", restartGame);
+  $("to-start-btn").addEventListener("click", returnToStart);
   $("move-left").addEventListener("click", () => movePiece(-1));
   $("move-right").addEventListener("click", () => movePiece(1));
   $("rotate-btn").addEventListener("click", rotatePiece);
