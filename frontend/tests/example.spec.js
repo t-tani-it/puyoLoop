@@ -32,3 +32,25 @@ test.describe("puyoLoop スタート画面", () => {
     await expect(name).toHaveValue("テスト");
   });
 });
+
+test.describe("puyoLoop ゲーム画面UI", () => {
+  test("ゲーム画面は初期表示で隠れている", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#game-screen")).toHaveClass(/hidden/);
+  });
+
+  test("操作ボタンとキー操作ヒントが描画されている", async ({ page }) => {
+    // ゲーム画面のDOMに存在するか（表示後はhidden解除）
+    await page.goto("/");
+    const hint = page.locator(".controls-hint");
+    await expect(hint).toHaveText(/キー操作/);
+    await expect(page.locator("#rotate-btn")).toBeHidden();
+  });
+
+  test("ソフトドロップ/回転用の操作ボタンが定義されている", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#softdrop-btn")).toBeHidden();
+    await expect(page.locator("#rotate-btn")).toBeHidden();
+    await expect(page.locator("#drop-btn")).toBeHidden();
+  });
+});

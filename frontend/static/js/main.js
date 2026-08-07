@@ -1,29 +1,46 @@
 /*
  * main.js
  * Purpose : フロントエンドの起動・ゲーム進行を管理する（Why）
- * Spec     : スタート画面の操作、ゲームAPI連携、盤面描画を提供する（What）
+ * Spec     : 2個組ピースの自動落下・キーボード操作・当たり判定・API連携・描画を提供する（What）
  * Assumption: バックエンドAPIは同一オリジン /api で利用する（Assumption）
  * I/O      : バックエンドAPIと対話し、Canvasへ描画する（I/O）
- * Caution  : ぷよの自動落下は行わず、ボタン操作で配置する簡易版（Caution）
- * FutureWork: 自動落下・連鎖演出・おじゃま描画を追加（Future Work）
+ * Caution  : 落下中ピースはクライアント側で制御し、ロック時のみサーバへ送信する（Caution）
+ * FutureWork: 連鎖演出・おじゃま描画・スタート画面ループ（Future Work）
  * ChangeLog: 2026-08-07 初版作成（Change Log）
+ *            2026-08-07 自動落下・キーボード操作・2個組ピースを追加（Change Log）
  */
 
-// 設定値：盤面・セルの大きさ・色
+// 設定値：盤面・セルの大きさ・色・落下速度
 const CONFIG = {
   rows: 13,
   cols: 6,
-  visibleRows: 12,
   cellSize: 30,
-  colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae"], // ぷよの色
+  colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae"], // ぷよの色（0〜3）
   garbage: "#9e9e9e",
+  fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
 };
+
+// 2個組ピースの回転別オフセット（サーバ Piece と同一仕様）
+// 基点(row=0,col=0)を列 col に置いたときの2セル座標
+function pieceOffsets(rotation) {
+  const rot = ((rotation % 360) + 360) % 360;
+  if (rot === 0) return [[0, 0], [0, 1]];
+  if (rot === 90) return [[0, 0], [1, 0]];
+  if (rot === 180) return [[0, 0], [0, -1]];
+  return [[0, 0], [-1, 0]]; // 270
+}
 
 // アプリ状態
 const state = {
   gameId: null,
   playerName: "",
   difficulty: 3,
+  board: [], // サーバから受け取る固定盤面（player）
+  score: 0, // プレイヤーの得点
+  piece: null, // 落下中ピース {row, col, rotation, color}
+  falling: false, // 落下中か（API送信の排他制御）
+  over: false,
+  dropTimer: null,
 };
 
 /** 要素を取得するヘルパー */
@@ -73,7 +90,7 @@ async function ensureUser(name) {
   return created.id;
 }
 
-/** ゲームを開始し、状態を保存する */
+/** ゲームを開始し、初期盤面と最初のピースを生成する */
 async function startGame() {
   const nameInput = $("player-name");
   const name = (nameInput && nameInput.value.trim()) || "ゲスト";
@@ -91,8 +108,14 @@ async function startGame() {
     }
     const game = await resp.json();
     state.gameId = game.game_id;
+    state.board = game.player_board;
+    state.score = game.player_score;
+    state.lock = false;
+    state.over = false;
     showScreen("game-screen");
-    draw(game);
+    spawnPiece();
+    startAutoDrop();
+    render();
     $("game-status").textContent = "対戦中";
   } catch (err) {
     console.error("ゲーム開始失敗", err);
@@ -100,28 +123,139 @@ async function startGame() {
   }
 }
 
-/** ゲーム画面へ一手を送る */
-async function placePuyo(col, color) {
-  if (state.gameId == null) {
-    return;
+/** 新しいピースを生成する（色は0〜3からランダム供給） */
+function spawnPiece() {
+  const color = Math.floor(Math.random() * CONFIG.colors.length);
+  state.piece = { row: -1, col: Math.floor(CONFIG.cols / 2), rotation: 0, color };
+}
+
+/** ピースの現在セル座標リストを返す */
+function pieceCells(piece) {
+  return pieceOffsets(piece.rotation).map(([dr, dc]) => [
+    piece.row + dr,
+    piece.col + dc,
+  ]);
+}
+
+/** セルが盤面内かつ空かを判定する（board は固定盤面） */
+function isFree(row, col) {
+  if (row < 0) return true; // 盤面上方は空扱い
+  if (row >= CONFIG.rows || col < 0 || col >= CONFIG.cols) return false;
+  return state.board[row][col] == null;
+}
+
+/** ピース全体が移動先で成立するかを判定する */
+function canPlace(piece) {
+  return pieceCells(piece).every(([r, c]) => isFree(r, c));
+}
+
+/** 落下を1段試行する。落下できたら true */
+function tryFallDigit() {
+  const p = state.piece;
+  if (!p) return false;
+  const next = { ...p, row: p.row + 1 };
+  if (canPlace(next)) {
+    state.piece = next;
+    return true;
   }
+  return false;
+}
+
+/** 自動落下のタイマーを開始する */
+function startAutoDrop() {
+  stopAutoDrop();
+  state.dropTimer = setInterval(() => {
+    if (state.over || !state.piece || state.lock) return;
+    if (!tryFallDigit()) {
+      lockPiece();
+    } else {
+      render();
+    }
+  }, CONFIG.fallIntervalMs);
+}
+
+function stopAutoDrop() {
+  if (state.dropTimer) {
+    clearInterval(state.dropTimer);
+    state.dropTimer = null;
+  }
+}
+
+/** ピースをロック（着地）し、サーバへ一手を送信する */
+async function lockPiece() {
+  if (!state.piece || state.lock || state.over) return;
+  state.lock = true;
+  const piece = state.piece;
+  state.piece = null;
   try {
     const resp = await fetch(`/api/game/${state.gameId}/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ col, color: color || 0 }),
+      body: JSON.stringify({
+        col: piece.col,
+        rotation: piece.rotation,
+        color: piece.color,
+      }),
     });
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
     }
     const game = await resp.json();
-    draw(game);
+    state.board = game.player_board;
+    state.score = game.player_score;
+    state.lock = false;
+    render();
     if (game.over) {
+      state.over = true;
+      stopAutoDrop();
       $("game-status").textContent = `結果: ${resultLabel(game.result)}`;
+      return;
     }
+    spawnPiece();
+    render();
   } catch (err) {
     console.error("手の送信に失敗", err);
+    state.lock = false;
   }
+}
+
+/** 左/右へ1列移動する */
+function movePiece(dx) {
+  if (!state.piece || state.lock || state.over) return;
+  const next = { ...state.piece, col: state.piece.col + dx };
+  if (canPlace(next)) {
+    state.piece = next;
+    render();
+  }
+}
+
+/** 時計回りに回転する */
+function rotatePiece() {
+  if (!state.piece || state.lock || state.over) return;
+  const next = { ...state.piece, rotation: (state.piece.rotation + 90) % 360 };
+  if (canPlace(next)) {
+    state.piece = next;
+    render();
+  }
+}
+
+/** ソフトドロップ（1行下げる） */
+function softDrop() {
+  if (!state.piece || state.lock || state.over) return;
+  if (!tryFallDigit()) {
+    lockPiece();
+  }
+  render();
+}
+
+/** ハードドロップ（最下部まで即落下しロック） */
+function hardDrop() {
+  if (!state.piece || state.lock || state.over) return;
+  while (tryFallDigit()) {
+    // 最下部まで落下
+  }
+  render();
+  lockPiece();
 }
 
 /** 勝敗結果を日本語表記へ変換する */
@@ -132,16 +266,56 @@ function resultLabel(result) {
   return "不明";
 }
 
-/** Canvasへ2つの盤面を描画する */
-function draw(game) {
-  drawBoard("player-canvas", game.player_board);
-  drawBoard("computer-canvas", game.computer_board);
-  $("score-display").textContent = `スコア: ${game.player_score}`;
+/** キーボード入力のハンドラ */
+function onKeyDown(e) {
+  if (!state.gameId || $("game-screen").classList.contains("hidden")) return;
+  // 入力欄フォーカス中は無視
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "SELECT") return;
+
+  switch (e.key) {
+    case "ArrowLeft":
+      e.preventDefault();
+      movePiece(-1);
+      break;
+    case "ArrowRight":
+      e.preventDefault();
+      movePiece(1);
+      break;
+    case "ArrowUp":
+      e.preventDefault();
+      rotatePiece();
+      break;
+    case "ArrowDown":
+      e.preventDefault();
+      softDrop();
+      break;
+    case " ":
+    case "Spacebar":
+      e.preventDefault();
+      hardDrop();
+      break;
+  }
 }
 
-/** 1つのボードをCanvasへ描画する */
-function drawBoard(id, board) {
-  const canvas = $(id);
+/** Canvasへ2つの盤面を描画し、落下中ピースを重ねる */
+function render() {
+  drawBoard("player-canvas", state.board, true);
+  drawBoard("computer-canvas", emptyBoard(), false);
+  const scoreEl = $("score-display");
+  if (scoreEl) {
+    scoreEl.textContent = `スコア: ${state.score}`;
+  }
+}
+
+/** 空の盤面（2次元配列）を返す（コンピュータ側のシンプル表示用） */
+function emptyBoard() {
+  return Array.from({ length: CONFIG.rows }, () => Array(CONFIG.cols).fill(null));
+}
+
+/** 1つのボードをCanvasへ描画する（落下中ピースを player に重ねる） */
+function drawBoard(canvasId, board, showPiece) {
+  const canvas = $(canvasId);
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -150,16 +324,28 @@ function drawBoard(id, board) {
   for (let r = 0; r < CONFIG.rows; r++) {
     for (let c = 0; c < CONFIG.cols; c++) {
       const value = board && board[r] ? board[r][c] : null;
-      const x = c * cell;
-      const y = r * cell;
-      if (value !== null && value !== undefined) {
-        ctx.fillStyle = value < 0 ? CONFIG.garbage : CONFIG.colors[value] || "#fff";
-        ctx.beginPath();
-        ctx.arc(x + cell / 2, y + cell / 2, cell / 2 - 3, 0, 2 * Math.PI);
-        ctx.fill();
+      if (value != null) {
+        const color = value < 0 ? CONFIG.garbage : CONFIG.colors[value] || "#fff";
+        paintCell(ctx, c, r, cell, color);
       }
     }
   }
+
+  if (showPiece && state.piece) {
+    pieceCells(state.piece).forEach(([r, c]) => {
+      if (c >= 0 && c < CONFIG.cols) {
+        paintCell(ctx, c, r, cell, CONFIG.colors[state.piece.color]);
+      }
+    });
+  }
+}
+
+/** セル（ぷよ）を1個描画する */
+function paintCell(ctx, c, r, cell, color) {
+  ctx.beginPath();
+  ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell / 2 - 3, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 /** 画面を切り替える */
@@ -174,12 +360,16 @@ function init() {
   loadHighScores();
   $("start-btn").addEventListener("click", startGame);
   $("back-btn").addEventListener("click", () => {
+    stopAutoDrop();
     showScreen("start-screen");
     loadHighScores();
   });
-  $("move-left").addEventListener("click", () => placePuyo(0, 0));
-  $("move-right").addEventListener("click", () => placePuyo(5, 0));
-  $("drop-btn").addEventListener("click", () => placePuyo(2, 0));
+  $("move-left").addEventListener("click", () => movePiece(-1));
+  $("move-right").addEventListener("click", () => movePiece(1));
+  $("rotate-btn").addEventListener("click", rotatePiece);
+  $("softdrop-btn").addEventListener("click", softDrop);
+  $("drop-btn").addEventListener("click", hardDrop);
+  document.addEventListener("keydown", onKeyDown);
 }
 
 document.addEventListener("DOMContentLoaded", init);

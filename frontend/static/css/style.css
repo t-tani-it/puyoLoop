@@ -144,3 +144,10 @@ canvas {
 .controls button:hover {
   background: #85c8ff;
 }
+
+.controls-hint {
+  margin-top: 1em;
+  font-size: 0.85em;
+  color: #666;
+  text-align: center;
+}
