@@ -1,0 +1,65 @@
+# ---------------------------------------------------------------
+# ci.yml
+# 目的: プルリク/プッシュ時に自動でテストを実行する（Why）
+# 仕様: ruff → pytest(coverage 80%) → Playwright を順に実行する（What）
+# 前提: Python 3.11 と Node を利用する（Assumption）
+# I/O : GitHub Actions ワークフロー定義（I/O)
+# 注意: シークレット情報を含めないこと（Caution）
+# 変更: 2026-08-07 初版作成（Change Log）
+==================================================================
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (ruff + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint (ruff)
+        run: ruff check app tests
+
+      - name: Test (pytest + coverage)
+        run: pytest
+
+  frontend:
+    name: Frontend (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright tests
+        run: npx playwright test

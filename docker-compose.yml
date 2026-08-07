@@ -1,0 +1,31 @@
+# ---------------------------------------------------------------
+# docker-compose.yml
+# 目的: backend とfrontend をまとめて起動する（Why）
+# 仕様: backend(FastAPI) を8000、frontend(nginx) を5173で公開する（What）
+# 前提: 各 Dockerfile が各ディレクトリに存在する（Assumption）
+# I/O : コンテナ骨格定義（#I/O）
+# 注意: 公開情報・シークレットを記述しないこと（Caution）
+# 将来: ボリュームやDBサービスを追加（Future Work）
+# 変更: 2026-08-07 初版作成（Change Log）
+====================================================================
+services:
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:////data/puyoloop.db
+    volumes:
+      - appdata:/data
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  appdata:
