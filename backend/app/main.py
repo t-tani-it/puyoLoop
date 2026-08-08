@@ -7,6 +7,7 @@
 # Caution  : DB テーブル生成は開発用の簡易実装（本番ではmigration推奨）（Caution）
 # Future工作: CORS、静的ファイル配信、エラーハンドリングを追加（Future Work)
 # ChangeLog: 2026-08-07 初版作成（Change Log)
+#            2026-08-07 ルートを静的ファイル（index.html）配信へ変更（Change Log)
 # ==============================
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,22 +32,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ルーターを登録する
+# ルーターを登録する（/api/** を先に登録し、静的配信と競合しないようにする）
 app.include_router(health.router)
 app.include_router(game.router)
 app.include_router(scores.router)
 app.include_router(users.router)
 
 # フロントエンドの静的ファイルを配信する（単一オリジン運用）
+# /static で frontend/static 配下をそのまま配信する（従来パス互換）
 app.mount("/static", StaticFiles(directory=get_static_dir()), name="static")
 
-
-# ヘルスチェックは /api/health に移動。ルートはシンプルに案内する。
-@app.get("/")
-async def root() -> dict:
-    """アプリの最上位エンドポイント。
-
-    Returns:
-        dict: アプリの案内情報。
-    """
-    return {"message": f"Welcome to {CONFIG['app_name']}"}
+# ルート配信：index.html・css/js も相対パス（/css/**, /js/**）で解決できるよう
+# frontend/static を "/" にマウントする。html=True により / は index.html を返す。
+app.mount("/", StaticFiles(directory=get_static_dir(), html=True), name="frontend")

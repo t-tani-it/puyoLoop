@@ -30,7 +30,7 @@ def test_health_check() -> None:
 
 
 def test_root_endpoint() -> None:
-    """ルートエンドポイントが起動メッセージを返すことを検証する。
+    """ルートエンドポイントがフロントエンドのHTMLを返すことを検証する。
 
     Side Effects: なし。
 
@@ -39,4 +39,5 @@ def test_root_endpoint() -> None:
     """
     response = client.get("/")
     assert response.status_code == 200
-    assert "Welcome to puyoLoop" in response.json()["message"]
+    assert response.headers["content-type"].startswith("text/html")
+    assert "ぷよループ" in response.text
