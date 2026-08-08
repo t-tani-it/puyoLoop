@@ -272,10 +272,35 @@
 - 残タスク: `docs/handover.md` のロードマップ欄の「定期手と交互進行感の演出」を完了へ更新。
   ACTIVE_GAMES の永続化・コンピュータAIの強化（連鎖考慮）・壁キックは引き続き未対応。
 
+### 12. ぷよ画像6色化（purple追加）と盤面8列x15行への拡張
+- 状態: 完了
+- 内容:
+  - 画像: `frontend/static/img/puyo/` に6枚（red/yellow/blue/green/purple/garbage.png）を配置。
+  - **6色化**: 通常ぷよ5色（0=red/1=yellow/2=blue/3=green/4=purple）＋おじゃ。
+    - `config.py`: `puyo_colors: 4→5`。
+    - `game/game.py`: `_PALETTE_COUNT: 4→5`（共有色キューの生成範囲を拡張）。
+    - `game/logic.py`: 色別の消去数配列を4固定→色数(base)動的に変更。
+      旧実装では color=4（purple）の消去がスコア・ppurple計上に反映されないバグを解消。
+    - docstring / ヘッダコメントの色範囲を「0〜4」へ更新（board/piece/game）。
+  - **ぷよエリア拡張（8列x15行）**（ユーザー承認済み: 横8列x縦15行）:
+    - `config.py`: `rows: 13→15` / `cols: 6→8`（visible_rows=14）。`main.js` CONFIG も同値へ。
+    - `index.html`: canvas width 180→240 / height 390→450（NEXT枠は60pxのまま）。
+    - `css/style.css`: `#game-screen max-width` 520→620px（盤面240pxx2+gap を収める）。
+  - フロント: `CONFIG.colors` に purple 追加、`puyoImages` に `4: "/img/puyo/purple.png"` 追加。
+    `init()` から `preloadPuyoImages()` を呼び出し（前回定義のみで未呼び出しだった残タスクを解消）。
+- 結果:
+  - バックエンド: **74件成功 / カバレッジ91.58% / ruff全通過**
+  - E2E: Playwright **13件成功**
+  - 実機確認: `/img/puyo/purple.png` 200(1602736B)、start API で player_board 15 x 8 と色0〜4のplayer_pieceを確認
+- 残タスク: コンピュータAIの強化（連鎖考慮）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
+
 ---
 
-## Gitコミット履歴（最新24件）
+## Gitコミット履歴（最新27件）
 ```
+ccb98d5 test: 6色消去計上・盤面サイズ変更に伴うテスト整備
+e881703 feat: 6色化（purple追加）と盤面8列x15行への拡張
+40734ba feat: ぷよ画像6枚を追加（red/yellow/blue/green/purple/garbage.png）
 d88b4b8 test: CPUポーリングのE2Eテスト追加（モックAPI）
 28594a5 feat: フロントNEXT表示とCPUポーリング再生（1手ずつFIFO再生・over後の結果表示）
 111bf77 test: CPU同時進行のバックエンドテスト追加（カーソル分離・after_seq・140秒draw）
