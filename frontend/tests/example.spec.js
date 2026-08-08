@@ -71,4 +71,146 @@ test.describe("puyoLoop 勝敗演出・ループUI", () => {
     await page.goto("/");
     await expect(page.locator("#computer-canvas")).toHaveCount(1);
   });
+
+  test("NEXTぷよプレビュー用のCanvasが2つ存在する", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#next-canvas-1")).toHaveCount(1);
+    await expect(page.locator("#next-canvas-2")).toHaveCount(1);
+  });
+
+  test("コンピュータ用NEXTぷよプレビューのCanvasが2つ存在する", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#next-canvas-c1")).toHaveCount(1);
+    await expect(page.locator("#next-canvas-c2")).toHaveCount(1);
+  });
+});
+
+/*
+ * クロック駆動のCPU進行（ポーリング）をモックAPIで検証する。
+ * サーバは起動せず、fetch をインターセプトして擬似レスポンスを返す。
+ */
+function emptyBoard() {
+  return Array.from({ length: 13 }, () => Array(6).fill(null));
+}
+
+function makeGameState(id, overrides = {}) {
+  const board = emptyBoard();
+  board[12][0] = 1;
+  return {
+    game_id: id,
+    player_board: emptyBoard(),
+    computer_board: board,
+    player_score: 0,
+    computer_score: 0,
+    over: false,
+    result: null,
+    computer_move: null,
+    computer_moves: [],
+    player_piece: { color: 1, color2: 2 },
+    player_next: [],
+    computer_next: [],
+    ...overrides,
+  };
+}
+
+function mockApi(page, { pollHandler }) {
+  const cpuBoard = emptyBoard();
+  page.route(/\/api\/users/, (route) => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ json: { id: 1 } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  page.route(/\/api\/scores/, (route) => route.fulfill({ json: [] }));
+  page.route(/\/api\/game\/start/, (route) =>
+    route.fulfill({
+      json: makeGameState(1, { computer_board: cpuBoard }),
+    })
+  );
+  page.route(/\/api\/game\/1/, (route) => {
+    const url = new URL(route.request().url());
+    const after = parseInt(url.searchParams.get("after_seq") || "0", 10);
+    if (pollHandler) {
+      return pollHandler(route, cpuBoard, after);
+    }
+    return route.fulfill({ json: makeGameState(1, { computer_board: cpuBoard }) });
+  });
+}
+
+test.describe("puyoLoop CPU同時進行（ポーリング）", () => {
+  test("ポーリングでCPU手が届き、lastComputerSeq が進む", async ({ page }) => {
+    await page.goto("/");
+    let seq = 0;
+    await mockApi(page, {
+      pollHandler: (route, cpuBoard, after) => {
+        seq += 1;
+        const state = makeGameState(1, {
+          computer_moves: [
+            {
+              seq,
+              col: 0,
+              color: 1,
+              color2: 1,
+              rotation: 0,
+              target_row: 12,
+              computer_board: cpuBoard,
+              player_board: emptyBoard(),
+              computer_score: 0,
+              player_score: 0,
+            },
+          ],
+        });
+        return route.fulfill({ json: state });
+      },
+    });
+
+    // ゲーム開始（APIはモックで成功する）
+    await page.fill("#player-name", "テスト");
+    await page.click("#start-btn");
+    await expect(page.locator("#game-screen")).not.toHaveClass(/hidden/);
+
+    // ポーリングでCPU手を2回以上受領し、ACK(seq)が進むこと
+    await expect
+      .poll(async () =>
+        page.evaluate(() => window.__puyoState.lastComputerSeq)
+      )
+      .toBeGreaterThan(1);
+  });
+
+  test("ゲーム終了（over）で結果オーバーレイが表示される", async ({ page }) => {
+    await page.goto("/");
+    let moveSent = false;
+    await mockApi(page, {
+      pollHandler: (route, cpuBoard, after) => {
+        // 実サーバ同様、over後はACK済みの手を返さない（初回のみ1手を返す）
+        const state = makeGameState(1, {
+          over: true,
+          result: "win",
+          computer_moves: moveSent
+            ? []
+            : [
+                {
+                  seq: 1,
+                  col: 0,
+                  color: 1,
+                  color2: 1,
+                  rotation: 0,
+                  target_row: 12,
+                  computer_board: cpuBoard,
+                  player_board: emptyBoard(),
+                  computer_score: 0,
+                  player_score: 0,
+                },
+              ],
+        });
+        moveSent = true;
+        return route.fulfill({ json: state });
+      },
+    });
+
+    await page.fill("#player-name", "テスト");
+    await page.click("#start-btn");
+    await expect(page.locator("#result-overlay")).not.toHaveClass(/hidden/);
+    await expect(page.locator("#result-label")).toHaveText("勝利！");
+  });
 });
