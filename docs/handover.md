@@ -138,15 +138,156 @@
   3. **定期手と交互進行感**: コンピュータが一定間隔で手を打ち、プレイヤーとの交互進行が伝わるようにする。
 - 残タスク: 上記の順序で改善を実装し、ブラウザでの実際の動作を検証する。起動検証は次のコンテキスト再開時に実施。
 
+### 11.1 コンピュータの落下アニメーションを見える化（ロードマップ5/AI強化の前提）
+- 状態: 完了
+- 内容:
+  - バックエンド:
+    - `schemas.py`: `GameResponse.computer_move: dict[str, int | None] | None = None` を追加（ゲーム開始時は None）。
+    - `game/game.py`: `Game.computer_move` 属性を追加。`apply_computer_turn` で配置した `{col, color, target_row}` を保持（満杯時は target_row=None）。
+    - `api/game.py`: `_to_response` で `computer_move=game.computer_move` を通す。
+  - フロントエンド（main.js）:
+    - `lockPiece` で `/move` 送信前に `prevComputerBoard = state.computerBoard`（コンピュータ手前の盤面）を退避。
+    - レスポンスの `computer_move` があれば `animateComputerDrop(prevBoard, move, finalBoard)` を実行し、手前盤面を下地に `requestAnimationFrame` で 1行ずつ落下描画 → 着地後に `state.computerBoard = finalBoard` へ切り替え `render()`。
+    - 状態に `computerAnimFrame` / `computerAnimating` を追加。`cancelComputerAnim()` を新設し、ゲーム終了・スタート戻り・再開時に割り込み停止。
+- 結果:
+  - バックエンド: **57件成功、カバレッジ93.63%** / ruff通過
+  - E2E: Playwright **9件成功**
+  - 実機API確認: `/move` レスポンスに `computer_move: {col:0, color:0, target_row:12}` を確認
+  - ブラウザ実機: `http://127.0.0.1:8000` でコンピュータ盤面にぷよが落ちる動きを確認可能
+- 残タスク: AI強化（連鎖考慮）・定期手と交互進行感の演出。
+
+### 11.2 ルートURL改善・アニメ速度調整（落下アニメ見える化のフォロー）
+- 状態: 完了
+- 内容:
+  - `backend/app/main.py`: ルート `/` を JSON 案内から `FileResponse(index.html)` へ変更（GameResponse 型注釈のため `response_model=None` + `Response` 型を使用）。`http://127.0.0.1:8000` を開くとゲーム画面へ到達可能になった。
+  - `frontend/static/js/main.js`: `animateComputerDrop` の落下速度を「1フレーム1行」から「2フレーム1行」（frameCount カウンタ採用、13行で約0.5秒）へ調整。
+  - `backend/tests/test_health.py`: `test_root_endpoint` を HTML 返却の検証に更新（従来は JSON メッセージを期待）。
+- 結果:
+  - バックエンド: **57件成功、カバレッジ93.48%** / ruff通過
+  - E2E: Playwright **9件成功**
+  - 実機確認: ルートで HTML（text/html・title puyoLoop）を返し、`/move` で `computer_move` を返すことを確認
+- 備考: コンピュータが動くのは未だプレイヤーが一手を置いた直後のみ（「開始時のコンピュータ一手」「定期手」は選択のため対象外・残タスクのまま）。
+- 残タスク: AI強化（連鎖考慮）・定期手と相互作用感の演出。
+
+### 11.3 2個別色ピースとNEXTぷよ（残タスク: ギャップ対応）
+- 状態: 完了
+- 内容:
+  - バックエンド:
+    - `schemas.py`: `GameMoveRequest.color2: int | None = None` を追加（未指定時は単色組）。
+    - `game/game.py`: `lock_player_piece(col, rotation, color, color2=None)` に拡張。計算した2セルの1個目へ `color`、2個目へ `color2`（未指定なら color）を配置。既存呼び出しは無変更で後方互換。
+    - `api/game.py`: `move_game` で `payload.color2` を `lock_player_piece` へ渡す。
+  - フロントエンド（main.js / index.html / style.css）:
+    - ピースを `{row, col, rotation, color, color2}` に拡張し、降下中の2セルをそれぞれの色で描画。
+    - `randomPair()` / NEXTキュー（`nextPieces`, 常に2組保持）を実装。`spawnPiece()` が先頭を取出し、ロック後の滑り出しに新2色組を補充。
+    - `lockPiece` で `{col, rotation, color, color2}` を送信。
+    - NEXT プレビュー用 Canvas を2つ追加（`next-canvas-1/2`）し、回転0（横並び）の2色組を `drawNextPieces()` で描画。
+- 結果:
+  - バックエンド: **60件成功、カバレッジ93.51%** / ruff通過
+  - E2E: Playwright **10件成功**（NEXT Canvas存在確認を追加）
+  - 実機API確認（TestClient）: `color2` 指定で `row12 = [None,...,1,3]`（col4=1 / col5=3）を確認
+- 残タスク: NEXTぷよのキューを「2個」で実装（完全ランダム・同色あり）。ペアの2色化は対応済み。コンピュータ側は従来どおり単色のまま（今後のAI強化で検討）。
+
+### 11.4 ギャップ項目のクローズ判断
+- 状態: 完了（対応不要と確定）
+- 内容: 調査項目のうち「**C. 分裂着地が発生しない（組は剛体の同時着底）**」は、剛体同時着地を仕様として維持する方針に決定しクローズ。実装変更なし。
+- 残タスク: NEXTぷよ（対応済み）、2色組（対応済み）、壁キック（未対応）。
+
+### 11.5 ルート配信の改善（http://127.0.0.1:8000 でCSS/JS/スコアが読めない問題）
+- 状態: 完了
+- 症状: `/` で開いたページが装飾なし（白背景・黒字）、スタートボタン反応なし、スコア取得不可。
+- 原因: `/` は index.html を返すが、HTML内の参照 `css/style.css`・`js/main.js` は相対パスのため `/css/**`・`/js/**` を要求し、FastAPIは `/static` 配下のみ配信していた → **css/js が404** になり装飾・イベント登録・ハイスコア表示が機能しなかった。
+- 内容:
+  - `backend/app/main.py`:
+    - ルートを「`@app.get("/")` の FileResponse 返却」から「`app.mount("/", StaticFiles(directory=get_static_dir(), html=True))`」へ変更。
+    - `/static` マウントは後方互換のため維持。`/css/**`・`/js/**`・`/` が frontend/static から解決される。
+    - APIルーター（/api/**）は静的マウントより先に登録済みのため競合しない。
+    - 不要になった `FileResponse` / `Response` / `Path` の import を整理。
+- 結果:
+  - 実機確認: `/` 200(text/html) / `/css/style.css` 200(text/css, 4394B) / `/js/main.js` 200(17787B) / `/api/scores?limit=5` OK
+  - バックエンド: 60件成功 / カバレッジ93.63% / ruff通過
+  - E2E: Playwright 10件成功
+- 残タスク: なし（配信問題解消）。
+
+### 11.6 NEXTぷよ2組表示・CPU NEXT表示・CPU 2個組落下（共有色キュー化）
+- 状態: 完了
+- 方針: プレイヤーと CPU が同じ色を使うことを保証するため、ランダムな2個組の列を
+  サーバ側で一括生成し、先頭組をプレイヤー・CPU の「そのターンの組」として共有する
+  （CPU が先行しても色の取り合いにならない）。
+- 実装:
+  - `backend/app/game/game.py`:
+    - `color_sequence` 注入可能な 共有 `color_queue` を追加。
+    - `current_pair()` / `next_pairs(count)` / `advance_queue()` / `_ensure_queue()` を追加。
+    - `apply_computer_turn(color, color2=None)` を2個組（Piece + `_compute_landing`）で実装。
+      `computer_move` に `color2`・`rotation` も保持。
+    - `_find_safe_move()`: AIの選定列に2個組が入らない場合、盤内に収まる代替手を探す。
+  - `backend/app/schemas.py`: `GameResponse` に `player_piece` / `player_next` / `computer_next` を追加。
+  - `backend/app/api/game.py`: そのターンの先頭組をプレイヤー・CPU に共通供給し、
+    1ターン消費ごとに `advance_queue()`。レスポンスに next 系フィールドを反映。
+  - `frontend/static/js/main.js`:
+    - `spawnPiece()` をサーバ（`player_piece`）供給型へ変更（クライアント乱数はフォールバック）。
+    - `state.computerNextPieces` 追加。`animateComputerDrop()` を2色・回転対応に拡張。
+  - `frontend/static/index.html`: コンピュータ側に NEXT/NEXT2 用 Canvas（`next-canvas-c1/c2`）を追加。
+- 結果:
+  - バックエンド: **64件成功 / カバレッジ90.55% / ruff通過**
+  - E2E: Playwright **11件成功**（CPU NEXT Canvas 存在チェックを追加）
+  - 実機API確認: start で `player_piece`/`player_next`/`computer_next` 各2組返却。
+    move 後の computer 盤面に2個組（例 row12: col0=1 / col1=0）が配置されることを確認。
+- 残タスク: なし（本ギャップ対応は完了）。
+
+### 11.7 CPU同時進行（サーバ内蔵クロック定期手＋フロントポーリング再生）
+- 状態: 完了
+- 方針（ユーザー承認済み）:
+  - サーバ内蔵クロックで CPU を**定期自動進行**させ、フロントは **200msポーリング**で CPU の手を
+    **1手ずつ欠落なく**再生する同時進行対戦を実装。WebSocket/SSE は**不使用**。
+  - CPU はプレイヤーと同じ事前生成色列 `color_queue` を**別カーソル（player_index/cpu_index）で消費**。
+    「各ターン」概念は廃止。
+  - CPU 速度は難易度別固定間隔（1=1400 / 2=1200 / 3=1000 / 4=850 / 5=700ms）。
+  - CPU 手の積み残しが **140秒** に達したら**引き分け**扱い（プルーニングは行わない）。
+  - 分裂着地はクローズ済み（剛体同時着地を維持）。
+- 実装:
+  - `backend/app/config.py`: `CPU_INTERVAL_MS`（難易度別）・`CPU_BACKLOG_DRAW_SEC=140.0` を追加。
+  - `backend/app/game/game.py`:
+    - カーソル分離（`player_index`/`cpu_index`・`current_pair()`/`computer_pair()`/`player_next_pairs()`/`computer_next_pairs()`）。
+    - 注入可能クロック `clock`（`time.monotonic`）。`advance_cpu(now=None)` を実装。初回は予約のみ、
+      以後 `_next_cpu_at` 経過分をまとめて実行。各手の `at` は予定時刻を記録し catch-up 中は次手の下地にする。
+    - `_last_sync_at` による140秒引き分け判定（catch-up 前に判定し CPU 盤面への大量降り積もりを防止）。
+    - `computer_move_log`（seq/at/col/color/color2/rotation/target_row/両盤面/両スコア）・`pending_moves(after_seq)`・`check_backlog_draw(after_seq)`・`result()` の backlog_draw→draw 対応。
+  - `backend/app/schemas.py`: `ComputerMoveResponse`・`GameResponse.computer_moves` を追加（`computer_move` は後方互換維持）。
+  - `backend/app/api/game.py`: `GET /api/game/{id}?after_seq=N` を追加（N省略=0）。GET・POST /move の両方で
+    `advance_cpu()`→`check_backlog_draw(after_seq)`。`POST /move` は **player手のみ**を処理（CPU内包しない）。
+  - `frontend/static/js/main.js`:
+    - `CONFIG.cpuPollMs=200`、`lastComputerSeq`/`computerMoveQueue`/`computerPlaying`/`computerScore`/`pendingResult` 追加。
+    - `startGame()` でポーリング開始。`lockPiece` からCPUアニメ処理を撤去（player手のみ）。
+    - `startCpuPolling()/stopCpuPolling()/pollGame()/playComputerQueue()/finishPendingResultIfIdle()` を追加。
+    - 未再生手は FIFO キューへ積み、`animateComputerDrop` を連鎖実行（前手の結果盤面が次手の下地）。over 時は
+      保留結果をキューの消化完了後に表示。
+    - `finishPendingResultIfIdle()` は再生・キューがアイドルになった時のみ結果を出し、
+      「over かつ未達手なし」のケースでも即時に結果を表示できるよう共通化。
+    - テスト・デバッグ用に `window.__puyoState = state` を init で露出。
+  - `frontend/tests/example.spec.js`: ポーリングE2Eテスト2件追加（lastComputerSeq 進行／over で結果
+    オーバーレイに「勝利！」表示）。API を `page.route` の正規表現でモックし、実サーバ不要。
+- 結果:
+  - バックエンド: **73件成功 / カバレッジ94.50% / ruff全通過**
+  - E2E: Playwright **13件成功**（新規2件＋既存11件）
+- 残タスク: `docs/handover.md` のロードマップ欄の「定期手と交互進行感の演出」を完了へ更新。
+  ACTIVE_GAMES の永続化・コンピュータAIの強化（連鎖考慮）・壁キックは引き続き未対応。
+
 ---
 
-## Gitコミット履歴（最新17件）
+## Gitコミット履歴（最新24件）
 ```
+d88b4b8 test: CPUポーリングのE2Eテスト追加（モックAPI）
+28594a5 feat: フロントNEXT表示とCPUポーリング再生（1手ずつFIFO再生・over後の結果表示）
+111bf77 test: CPU同時進行のバックエンドテスト追加（カーソル分離・after_seq・140秒draw）
+a6293ae feat: ルートを静的ファイル配信へ変更（/css /js index.html）
+93f2c9a feat: CPU同時進行（共有色キュー分離・サーバ内蔵クロック・after_seq 取得・140秒draw）
+cb7e7af docs: コンピュータ動作問題の記録と誤字修正、Gitコミット履歴更新
+997f462 docs: MITライセンス追加とREADMEのライセンス更新
 8857485 docs: ギャップ分析の詳細をハンドオーバーに追記
 8be1ca8 docs: ぷよぷよエンジン機能調査結果を記録
 565db58 docs: ハンドオーバーメモ更新（フロント演出フェーズ完了）
-213e2a4 test: 勝敗演出・ループUIのE2Eテスト追加
-be94305 feat: 勝敗演出・スタート画面ループ・コンピュータ盤面描画・スコア自動保存
+213e2a4 test: 勝敗表現・ループUIのE2Eテスト追加
+be94305 feat: 勝敗表現・スタート画面ループ・コンピュータ盤面描画・スコア自動保存
 9f04319 docs: ハンドオーバーメモ更新（勝敗判定フェーズ完了）
 4ad181e test: 勝敗判定のテスト追加（おじゃ配信・死亡優先）
 2714b66 feat: 勝敗判定の本実装（おじゃ配信・均等配分・死亡優先）
@@ -172,11 +313,13 @@ ed046a1 docs: ハンドオーバーメモ追加とAGENTS.md定常ルール追記
 - [x] ゲーム終了時の scores 自動保存（user 連動）
 - [ ] ACTIVE_GAMES の永続化（インメモリのため）
 - [x] コンピュータ盤面の描画反映（現在は空盤面表示）
-- [ ] コンピュータの落下アニメーションを見える化（残タスク: ロードマップ5/AI強化の前提）
+- [x] コンピュータの落下アニメーションを見える化（残タスク: ロードマップ5/AI強化の前提）
 - [ ] コンピュータAIの強化（連鎖考慮）（残タスク: ロードマップ5）
-- [ ] 定期手と交互進行感の演出
-- [ ] NEXTぷよ実装（次ぷよプレビュー・ぷよキュー）
-- [ ] ぷよ組の2色化 / 分裂着地 / 壁キック（ギャップ対応可否を調整）
+- [x] 定期手と交互進行感の演出
+- [x] NEXTぷよ実装（次ぷよプレビュー・ぷよキュー×2）
+- [x] ぷよ組の2色化（ギャップ対応）
+- [x] CPU NEXT 表示・CPU 2個組落下（ギャップ対応・共有色キュー化）
+- [ ] 壁キック（ギャップ対応可否を調整）※分裂着地はクローズ済み（剛体同時着地を維持）
 
 ---
 
