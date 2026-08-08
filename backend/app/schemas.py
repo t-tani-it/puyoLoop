@@ -10,7 +10,7 @@
 # ==============================
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---- User ----
@@ -96,12 +96,40 @@ class GameMoveRequest(BaseModel):
     Attributes:
         col: ぷよを配置する列。
         rotation: 回転度数（0,90,180,270）。
-        color: 配置するぷよの色。
+        color: 配置するぷよの色（1個目）。
+        color2: 配置するぷよの色（2個目）。未指定時は color と同じ（単色組）。
     """
 
     col: int
     rotation: int = 0
     color: int = 0
+    color2: int | None = None
+
+
+class ComputerMoveResponse(BaseModel):
+    """CPUの一手の再生用レコード（ポーリングで1手ずつ送る）。
+
+    Attributes:
+        seq: 通し番号（単調増加・未達判定に使用）。
+        col: 基準の列番号。
+        color / color2: 1個目/2個目のぷよの色。
+        rotation: 回転度数。
+        target_row: 基準セルの着地行（配置不可時は None）。
+        computer_board: この手適用後のコンピュータ盤面。
+        player_board: この手適用後のプレイヤー盤面（おじゃま反映済み）。
+        computer_score / player_score: この手適用後の各スコア。
+    """
+
+    seq: int
+    col: int
+    color: int
+    color2: int
+    rotation: int
+    target_row: int | None = None
+    computer_board: list[list[int | None]]
+    player_board: list[list[int | None]]
+    computer_score: int
+    player_score: int
 
 
 class GameResponse(BaseModel):
@@ -114,6 +142,12 @@ class GameResponse(BaseModel):
         player_score / computer_score: 各得点。
         over: 終了フラグ。
         result: 勝敗（終了時のみ意味を持つ）。
+        computer_move: 直近のコンピュータの一手情報（落下アニメ用）。
+            ゲーム開始時は None。配置後は {col, color, color2, rotation, target_row}。
+        computer_moves: 未達（seq after_seq より後）のCPU手一覧。
+        player_piece: プレイヤーが次に使用する組の色 {color, color2}。
+        player_next: プレイヤーのNEXT表示用の組リスト（最大2組）。
+        computer_next: コンピュータのNEXT表示用の組リスト（最大2組）。
     """
 
     game_id: int
@@ -123,3 +157,8 @@ class GameResponse(BaseModel):
     computer_score: int
     over: bool
     result: str | None = None
+    computer_move: dict[str, int | None] | None = None
+    computer_moves: list[ComputerMoveResponse] = Field(default_factory=list)
+    player_piece: dict[str, int] | None = None
+    player_next: list[dict[str, int]] = Field(default_factory=list)
+    computer_next: list[dict[str, int]] = Field(default_factory=list)
