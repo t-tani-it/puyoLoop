@@ -123,6 +123,21 @@ canvas {
   border-radius: 12px;
 }
 
+/* NEXTぷよプレビューの表示行 */
+.next-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  margin-top: 0.5em;
+}
+
+.next-label {
+  font-size: 0.75em;
+  font-weight: bold;
+  color: #ff6bb6;
+}
+
 .controls {
   margin-top: 1em;
   display: flex;

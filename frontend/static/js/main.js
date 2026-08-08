@@ -9,6 +9,9 @@
  * ChangeLog: 2026-08-07 初版作成（Change Log）
  *            2026-08-07 自動落下・キーボード操作・2個組ピースを追加（Change Log）
  *            2026-08-07 コンピュータ盤面描画・スコア自動保存・結果演出・再開を追加（Change Log）
+ *            2026-08-07 コンピュータの落下アニメーションを追加（Change Log）
+ *            2026-08-07 2個別色ピースとNEXTぷよプレビュー（2組）を追加（Change Log）
+ *            2026-08-08 共有色キュー対応：サーバから組を供給し、CPU NEXTを表示（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度
@@ -19,6 +22,7 @@ const CONFIG = {
   colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae"], // ぷよの色（0〜3）
   garbage: "#9e9e9e",
   fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
+  cpuPollMs: 200, // CPU進行を取得するポーリング間隔（ミリ秒）
 };
 
 // 2個組ピースの回転別オフセット（サーバ Piece と同一仕様）
@@ -40,12 +44,25 @@ const state = {
   board: [], // サーバから受け取る固定盤面（player）
   computerBoard: [], // サーバから受け取るコンピュータ盤面
   score: 0, // プレイヤーの得点
-  piece: null, // 落下中ピース {row, col, rotation, color}
+  piece: null, // 落下中ピース {row, col, rotation, color, color2}
+  currentPair: null, // サーバから供給される現在の組 {color, color2}
+  nextPieces: [], // プレイヤーのNEXTぷよプレビュー（サーバ供給）[{color, color2}, ...]
+  computerNextPieces: [], // コンピュータのNEXTぷよプレビュー [{color, color2}, ...]
   falling: false, // 落下中か（API送信の排他制御）
   lock: false,
   over: false,
   result: null,
   dropTimer: null,
+  // コンピュータの落下アニメーション制御用
+  computerAnimFrame: null, // requestAnimationFrame のID
+  computerAnimating: false, // アニメーション実行中フラグ
+  // ポーリングによるCPU進行の制御用
+  cpuPollTimer: null, // setInterval のID
+  lastComputerSeq: 0, // クライアントが最後に受領したCPU手の seq（ACK用）
+  computerMoveQueue: [], // 未再生のCPU手（1手ずつ再生するFIFO）
+  computerPlaying: false, // CPU手の再生ループ実行中フラグ
+  computerScore: 0, // コンピュータのスコア
+  pendingResult: null, // CPU手の再生完了後に表示する終了結果（未再生時保持）
 };
 
 /** 要素を取得するヘルパー */
@@ -118,12 +135,22 @@ async function startGame() {
     state.board = game.player_board;
     state.computerBoard = game.computer_board;
     state.score = game.player_score;
+    state.computerScore = game.computer_score;
+    // サーバの共有色キューから現在の組とNEXT組を取得する
+    state.currentPair = game.player_piece || randomPair();
+    state.nextPieces = game.player_next || [];
+    state.computerNextPieces = game.computer_next || [];
     state.lock = false;
     state.over = false;
     state.result = null;
+    // CPU進行用の状態をリセットし、ポーリングを開始する
+    state.lastComputerSeq = 0;
+    state.computerMoveQueue = [];
+    state.computerPlaying = false;
     showScreen("game-screen");
     spawnPiece();
     startAutoDrop();
+    startCpuPolling();
     render();
     $("game-status").textContent = "対戦中";
   } catch (err) {
@@ -132,10 +159,24 @@ async function startGame() {
   }
 }
 
-/** 新しいピースを生成する（色は0〜3からランダム供給） */
+/** 新しい2個組ピース（2色）をランダム生成する（サーバ未供給時のフォールバック） */
+function randomPair() {
+  return {
+    color: Math.floor(Math.random() * CONFIG.colors.length),
+    color2: Math.floor(Math.random() * CONFIG.colors.length),
+  };
+}
+
+/** 新しいピースを生成する（サーバから供給された現在の組を使用） */
 function spawnPiece() {
-  const color = Math.floor(Math.random() * CONFIG.colors.length);
-  state.piece = { row: -1, col: Math.floor(CONFIG.cols / 2), rotation: 0, color };
+  const pair = state.currentPair || randomPair();
+  state.piece = {
+    row: -1,
+    col: Math.floor(CONFIG.cols / 2),
+    rotation: 0,
+    color: pair.color,
+    color2: pair.color2,
+  };
 }
 
 /** ピースの現在セル座標リストを返す */
@@ -204,6 +245,7 @@ async function lockPiece() {
         col: piece.col,
         rotation: piece.rotation,
         color: piece.color,
+        color2: piece.color2,
       }),
     });
     if (!resp.ok) {
@@ -211,17 +253,14 @@ async function lockPiece() {
     }
     const game = await resp.json();
     state.board = game.player_board;
-    state.computerBoard = game.computer_board;
     state.score = game.player_score;
     state.lock = false;
-    render();
+    // サーバから次ターンの現在組とNEXT組を取得する
+    state.currentPair = game.player_piece || randomPair();
+    state.nextPieces = game.player_next || [];
+    state.computerNextPieces = game.computer_next || [];
     if (game.over) {
-      state.over = true;
-      state.result = game.result;
-      stopAutoDrop();
-      $("game-status").textContent = `結果: ${resultLabel(game.result)}`;
-      saveScore(game.result);
-      showResult(game.result);
+      finishGame(game);
       return;
     }
     spawnPiece();
@@ -271,6 +310,218 @@ function hardDrop() {
   lockPiece();
 }
 
+/**
+ * コンピュータの一手を落下アニメーションとして描画する。
+ * 手前の盤面を下地に、コンピュータの2個組ぷよを上から着地行(target_row)まで
+ * requestAnimationFrame で落下させ、完了後に最終盤面へ切り替える。
+ *
+ * @param {Array<Array<number|null>>} prevBoard コンピュータの手前の盤面。
+ * @param {Object} move コンピュータの一手 {col, color, color2, rotation, target_row}。
+ * @param {Array<Array<number|null>>} finalBoard 手適用後の最終盤面。
+ * @param {Function} [onComplete] アニメ完了時に呼ばれるコールバック。
+ */
+function animateComputerDrop(prevBoard, move, finalBoard, onComplete) {
+  cancelComputerAnim();
+  if (!move || move.target_row == null) {
+    if (onComplete) onComplete();
+    return;
+  }
+  state.computerAnimating = true;
+  const ctx = $("computer-canvas").getContext("2d");
+  const cell = CONFIG.cellSize;
+  const target = move.target_row;
+  const baseCol = move.col;
+  const rotation = move.rotation || 0;
+  const offsets = pieceOffsets(rotation);
+  const colors = [move.color, move.color2];
+  const colorHexes = colors.map(
+    (c) => (c != null ? CONFIG.colors[c] || "#fff" : "#fff")
+  );
+  // 2フレームで1行ずつ落下させる（13行で約0.5秒の見やすい速度）
+  const framesPerRow = 2;
+  let row = -1;
+  let frameCount = 0;
+
+  const step = () => {
+    // コンピュータの手前の盤面を下地として再描画（最終盤面はまだ反映しない）
+    drawBoard("computer-canvas", prevBoard, false);
+    // 落下中の2個組を描画（盤内のみ表示）
+    for (let i = 0; i < offsets.length; i += 1) {
+      const r = row + offsets[i][0];
+      const c = baseCol + offsets[i][1];
+      if (r >= 0 && r < CONFIG.rows && c >= 0 && c < CONFIG.cols) {
+        paintCell(ctx, c, r, cell, colorHexes[i]);
+      }
+    }
+    if (row < target && !state.over) {
+      frameCount += 1;
+      if (frameCount >= framesPerRow) {
+        frameCount = 0;
+        row += 1;
+      }
+      state.computerAnimFrame = requestAnimationFrame(step);
+      return;
+    }
+    // 着地：アニメ完了とし、最終盤面へ切り替え
+    state.computerAnimating = false;
+    state.computerAnimFrame = null;
+    state.computerBoard = finalBoard;
+    render();
+    if (onComplete) onComplete();
+  };
+  state.computerAnimFrame = requestAnimationFrame(step);
+}
+
+/** 実行中のコンピュータ落下アニメーションをキャンセルする */
+function cancelComputerAnim() {
+  if (state.computerAnimFrame) {
+    cancelAnimationFrame(state.computerAnimFrame);
+    state.computerAnimFrame = null;
+  }
+  state.computerAnimating = false;
+}
+
+/** CPU進行のポーリングを開始する（1ゲームにつき1つ） */
+function startCpuPolling() {
+  stopCpuPolling();
+  pollGame();
+  state.cpuPollTimer = setInterval(pollGame, CONFIG.cpuPollMs);
+}
+
+/** CPU進行のポーリングを停止する */
+function stopCpuPolling() {
+  if (state.cpuPollTimer) {
+    clearInterval(state.cpuPollTimer);
+    state.cpuPollTimer = null;
+  }
+}
+
+/**
+ * サーバからCPU進行を取得し、未再生の手をキューへ積む。
+ * クライアントは lastComputerSeq をACKとして送り、未達手（seq > after_seq）を
+ * 1手ずつ受け取って再生する。応答が失われても seq が進まないため欠落しない。
+ */
+async function pollGame() {
+  if (!state.gameId || state.over) return;
+  try {
+    const resp = await fetch(
+      `/api/game/${state.gameId}?after_seq=${state.lastComputerSeq}`
+    );
+    if (!resp.ok) return;
+    const game = await resp.json();
+    // 未再生のCPU手をキューへ積む（重複・順序は seq で判定）
+    const pending = (game.computer_moves || []).filter(
+      (m) => m.seq > state.lastComputerSeq
+    );
+    if (pending.length > 0) {
+      state.computerMoveQueue.push(...pending);
+      state.lastComputerSeq = pending[pending.length - 1].seq;
+    }
+    // NEXT表示とスコアは常に最新へ追従する
+    state.computerNextPieces = game.computer_next || [];
+    state.computerScore = game.computer_score;
+    state.board = game.player_board;
+    state.score = game.player_score;
+    if (game.over) {
+      // キューが空になった時点で結果を表示する（再生中のCPU手は最後まで表示）
+      state.pendingResult = game.result;
+      stopAutoDrop();
+    }
+    // キューが空なら最新の盤面をそのまま表示する
+    if (!state.computerPlaying && state.computerMoveQueue.length === 0) {
+      state.computerBoard = game.computer_board;
+    }
+    render();
+    playComputerQueue();
+    finishPendingResultIfIdle();
+  } catch (err) {
+    console.error("CPU進行の取得に失敗", err);
+  }
+}
+
+/**
+ * 積まれているCPU手を1手ずつ順番に落下アニメで再生する。
+ * 複数手が同時に届いた場合も、すべての手を欠落なく表示する（FIFO）。
+ * 各手には手適用後の盤面snapshotが含まれ、直前の手の結果が次の手の下地になる。
+ */
+function playComputerQueue() {
+  if (state.computerPlaying || state.over || state.computerMoveQueue.length === 0) {
+    return;
+  }
+  state.computerPlaying = true;
+  const next = () => {
+    const entry = state.computerMoveQueue.shift();
+    if (!entry) {
+      state.computerPlaying = false;
+      // 終了待ちがあれば再生後に結果を表示する
+      finishPendingResultIfIdle();
+      return;
+    }
+    const prevBoard = state.computerBoard;
+    const move = {
+      col: entry.col,
+      color: entry.color,
+      color2: entry.color2,
+      rotation: entry.rotation,
+      target_row: entry.target_row,
+    };
+    // 手ごとのsnapshotで盤面・スコアを更新してから次の手へ進む
+    const applyAndNext = () => {
+      state.computerBoard = entry.computer_board;
+      state.computerScore = entry.computer_score;
+      state.board = entry.player_board;
+      state.score = entry.player_score;
+      render();
+      next();
+    };
+    animateComputerDrop(prevBoard, move, entry.computer_board, applyAndNext);
+  };
+  next();
+}
+
+/**
+ * 再生・ポーリングのアイドル時に、保留中の終了結果を表示する。
+ * CPU手の再生中（computerPlaying）や未再生手が残っている間は何もしない。
+ */
+function finishPendingResultIfIdle() {
+  if (
+    !state.pendingResult ||
+    state.computerPlaying ||
+    state.computerMoveQueue.length > 0 ||
+    state.over
+  ) {
+    return;
+  }
+  const result = state.pendingResult;
+  state.pendingResult = null;
+  state.over = true;
+  state.result = result;
+  stopCpuPolling();
+  cancelComputerAnim();
+  render();
+  $("game-status").textContent = `結果: ${resultLabel(result)}`;
+  saveScore(result);
+  showResult(result);
+}
+
+/** ゲーム終了時の共通処理（ポーリング停止・結果表示・スコア保存） */
+function finishGame(game) {
+  if (state.over) return;
+  state.over = true;
+  state.result = game.result;
+  stopAutoDrop();
+  stopCpuPolling();
+  cancelComputerAnim();
+  state.computerBoard = game.computer_board;
+  state.board = game.player_board;
+  state.computerScore = game.computer_score;
+  state.score = game.player_score;
+  render();
+  $("game-status").textContent = `結果: ${resultLabel(game.result)}`;
+  saveScore(game.result);
+  showResult(game.result);
+}
+
 /** 勝敗結果を日本語表記へ変換する */
 function resultLabel(result) {
   if (result === "win") return "勝利！";
@@ -315,10 +566,43 @@ function onKeyDown(e) {
 function render() {
   drawBoard("player-canvas", state.board, true);
   drawBoard("computer-canvas", state.computerBoard, false);
+  drawNextPieces();
   const scoreEl = $("score-display");
   if (scoreEl) {
     scoreEl.textContent = `スコア: ${state.score}`;
   }
+}
+
+/** NEXTぷよプレビューを2つの小さなCanvasへ描画する（組は独立2色） */
+function drawNextPieces() {
+  for (let i = 0; i < 2; i += 1) {
+    const canvas = $(`next-canvas-${i + 1}`);
+    let pair = state.nextPieces[i];
+    drawPairPreview(canvas, pair);
+    const cCanvas = $(`next-canvas-c${i + 1}`);
+    let cPair = state.computerNextPieces[i];
+    drawPairPreview(cCanvas, cPair);
+  }
+}
+
+/** NEXTぷよ1組を小さなCanvasへ（回転0・横並び）描画する */
+function drawPairPreview(canvas, pair) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!pair) {
+    pair = { color: undefined, color2: undefined };
+  }
+  const cell = CONFIG.cellSize;
+  const cells = [[0, 0], [0, 1]];
+  const colors = [pair.color, pair.color2];
+  cells.forEach(([dr, dc], j) => {
+    const c = dc;
+    const colorVal = colors[j];
+    if (colorVal != null) {
+      paintCell(ctx, c, 0, cell, CONFIG.colors[colorVal] || "#fff");
+    }
+  });
 }
 
 /** 勝敗結果をオーバーレイ（結果演出）で表示する */
@@ -354,14 +638,20 @@ async function saveScore(result) {
 /** ゲーム画面からスタート画面へ戻る（ループ） */
 function returnToStart() {
   stopAutoDrop();
+  stopCpuPolling();
+  cancelComputerAnim();
   $("result-overlay").classList.add("hidden");
   state.piece = null;
+  state.nextPieces = [];
+  state.computerMoveQueue = [];
   showScreen("start-screen");
   loadHighScores();
 }
 
 /** 同じ設定でゲームを再開する */
 function restartGame() {
+  stopCpuPolling();
+  cancelComputerAnim();
   $("result-overlay").classList.add("hidden");
   startGame();
 }
@@ -385,9 +675,12 @@ function drawBoard(canvasId, board, showPiece) {
   }
 
   if (showPiece && state.piece) {
-    pieceCells(state.piece).forEach(([r, c]) => {
+    // 先頭セルは color、2個目は color2（回転により要素順は offsets と同じ）
+    const cells = pieceCells(state.piece);
+    const colors = [state.piece.color, state.piece.color2];
+    cells.forEach(([r, c], i) => {
       if (c >= 0 && c < CONFIG.cols) {
-        paintCell(ctx, c, r, cell, CONFIG.colors[state.piece.color]);
+        paintCell(ctx, c, r, cell, CONFIG.colors[colors[i] ?? state.piece.color]);
       }
     });
   }
@@ -421,6 +714,8 @@ function init() {
   $("softdrop-btn").addEventListener("click", softDrop);
   $("drop-btn").addEventListener("click", hardDrop);
   document.addEventListener("keydown", onKeyDown);
+  // テスト・デバッグ用に現在のゲーム状態を露出する（E2Eでポーリング検証用）
+  window.__puyoState = state;
 }
 
 document.addEventListener("DOMContentLoaded", init);
