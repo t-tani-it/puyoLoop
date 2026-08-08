@@ -2,7 +2,7 @@
 # test_logic.py
 # Purpose : 消去・重力・得点・おでま算式ロジックを検証する（Why）
 # Spec     : 4消去、重力、連鎖解決、得点・おじゃま計算を確認（What）
-# Assumption: 色=0..3、空=None、おじゃま=-1（Assumption）
+# Assumption: 色=0..4、空=None、おじゃま=-1（Assumption）
 # I/O      : pytest テストケース（I/O）
 # Caution  : 内部関数は「コピー」を操作するよう設計（Caution）
 # FutureWork: 大チェーンシナリオの拡充（Future Work）
@@ -48,6 +48,24 @@ def _make_grid_erase() -> list[list[int | None]]:
     for row in range(9, 13):
         grid[row][2] = 0
     return grid
+
+
+def test_erase_counts_purple_color4() -> None:
+    """色4（purple）の4連結が消去数へ計上されることを確認する。
+
+    5色化（purple追加）後、色別の消去数配列が色数分確保されているか検証する。
+    旧実装は固定4要素のため color=4 の消去がスコア・おじゃまに反映されなかった。
+    """
+    grid = [[None] * 6 for _ in range(13)]
+    for row in range(9, 13):
+        grid[row][2] = 4
+    new, erased, per = _erase_grid(grid)
+    assert erased is True
+    assert len(per) == 5
+    assert per[4] == 4
+    result = resolve_chain(grid)
+    assert result["total_removed"] == 4
+    assert result["score"] == calculate_score(1, 4)
 
 
 def test_gravity() -> None:

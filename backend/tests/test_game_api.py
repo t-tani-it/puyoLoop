@@ -179,10 +179,11 @@ def test_move_game_places_two_cells_with_rotation() -> None:
     )
     assert move.status_code == 200
     board = move.json()["player_board"]
-    # 回転90度（縦2個）は下端2マス（row11/12）に配置される
+    bottom = len(board) - 1
+    # 回転90度（縦2個）は下端2マス（bottom-1/bottom）に配置される
     # 基準セル（i=0, 上側）が color、2個目（i=1, 下側）が color2
-    assert board[11][5] == pair["color"]
-    assert board[12][5] == pair["color2"]
+    assert board[bottom - 1][5] == pair["color"]
+    assert board[bottom][5] == pair["color2"]
 
 
 def test_move_game_places_two_colors() -> None:
@@ -202,9 +203,10 @@ def test_move_game_places_two_colors() -> None:
     )
     assert move.status_code == 200
     board = move.json()["player_board"]
-    # 横2個（row12: col4=1個目, col5=2個目）で供給された組の色が配置される
-    assert board[12][4] == pair["color"]
-    assert board[12][5] == pair["color2"]
+    bottom = len(board) - 1
+    # 横2個（bottom行: col4=1個目, col5=2個目）で供給された組の色が配置される
+    assert board[bottom][4] == pair["color"]
+    assert board[bottom][5] == pair["color2"]
 
 
 def test_start_game_returns_next_queue() -> None:

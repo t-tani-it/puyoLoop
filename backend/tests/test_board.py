@@ -2,7 +2,7 @@
 # test_board.py
 # Purpose : Board クラスの盤面操作を検証する（Why）
 # Spec     : 座標判定・セル操作・落下到達行の動作を確認する（What）
-# Assumption: デフォルト設定（6列13行）を使用する（Assumption）
+# Assumption: デフォルト設定（8列15行）を使用する（Assumption）
 # I/O      : pytest テストケース（I/O）
 # Caution  : 内部グリッドは row0 が最上行（Caution）
 # FutureWork: おじゃま盤面を含む操作の追加テスト（Future Work）
@@ -14,8 +14,8 @@ from app.game.board import Board
 def test_default_board_size() -> None:
     """デフォルト盤面が設定どおりのサイズを持つことを確認する。"""
     board = Board()
-    assert board.rows == 13
-    assert board.cols == 6
+    assert board.rows == 15
+    assert board.cols == 8
 
 
 def test_in_bounds() -> None:

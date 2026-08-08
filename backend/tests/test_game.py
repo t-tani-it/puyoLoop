@@ -331,16 +331,16 @@ def test_both_dead_result_draw() -> None:
 
 
 def test_garbage_distributor_even_across_columns() -> None:
-    """おシャマは6列に均等配分され、余りは左の列から+1される。"""
+    """おシャマは8列に均等配分され、余りは左の列から+1される。"""
     game = Game()
-    game._apply_garbage(game.player_board, 7)
+    game._apply_garbage(game.player_board, 9)
     heights = [
         game.player_board.column_height(c) for c in range(game.player_board.cols)
     ]
-    assert heights == [2, 1, 1, 1, 1, 1]
+    assert heights == [2, 1, 1, 1, 1, 1, 1, 1]
     assert all(
         game.player_board.get(game.player_board.rows - 1, c) == -1
-        for c in range(6)
+        for c in range(game.player_board.cols)
     )
 
 
