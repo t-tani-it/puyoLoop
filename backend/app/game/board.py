@@ -2,7 +2,7 @@
 # board.py
 # Purpose : ぷよの盤面（フィールド）を管理する（Why）
 # Spec     : 盤面のセル状態、セル操作、座標判定を提供する（What）
-# Assumption: セル値は None（空）または0〜3（色）または -1（おじゃま）（Assumption）
+# Assumption: セル値は None（空）または0〜4（色）または -1（おじゃま）（Assumption）
 # I/O      : Board クラスと操作関数（I/O）
 # Caution  : row0 を最上行とする（Caution）
 # FutureWork: 高さ管理・落下制御をここに集約（Future Work）

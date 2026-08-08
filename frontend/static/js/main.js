@@ -12,18 +12,45 @@
  *            2026-08-07 コンピュータの落下アニメーションを追加（Change Log）
  *            2026-08-07 2個別色ピースとNEXTぷよプレビュー（2組）を追加（Change Log）
  *            2026-08-08 共有色キュー対応：サーバから組を供給し、CPU NEXTを表示（Change Log）
+ *            2026-08-08 ぷよ画像描画（drawImage）・6色化（purple追加）・盤面を8列x15行へ拡張（Change Log）
  */
 
-// 設定値：盤面・セルの大きさ・色・落下速度
+// 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
 const CONFIG = {
-  rows: 13,
-  cols: 6,
+  rows: 15,
+  cols: 8,
   cellSize: 30,
-  colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae"], // ぷよの色（0〜3）
+  colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae", "#b388ff"], // ぷよの色（0〜4）
   garbage: "#9e9e9e",
   fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
   cpuPollMs: 200, // CPU進行を取得するポーリング間隔（ミリ秒）
+  // ぷよの画像パス（static/img/puyo/ に用意する。色は5種＋おじゃ計6枚）
+  // 画像が無い・読めない場合は円描画（paintCell）へフォールバックする
+  puyoImages: {
+    0: "/img/puyo/red.png",
+    1: "/img/puyo/yellow.png",
+    2: "/img/puyo/blue.png",
+    3: "/img/puyo/green.png",
+    4: "/img/puyo/purple.png",
+    garbage: "/img/puyo/garbage.png",
+  },
 };
+
+// プリロード済みのぷよ画像キャッシュ（key は puyoImages のキー）
+const puyoImgCache = {};
+
+/** ぷよ画像をプリロードする（読めない画像はスキップされ円描画フォールバック） */
+function preloadPuyoImages() {
+  Object.entries(CONFIG.puyoImages).forEach(([key, src]) => {
+    if (puyoImgCache[key]) return;
+    const img = new Image();
+    img.onload = () => {
+      puyoImgCache[key] = img;
+      if (state.gameId) render(); // ゲーム中なら再描画して画像を反映
+    };
+    img.src = src;
+  });
+}
 
 // 2個組ピースの回転別オフセット（サーバ Piece と同一仕様）
 // 基点(row=0,col=0)を列 col に置いたときの2セル座標
@@ -350,7 +377,7 @@ function animateComputerDrop(prevBoard, move, finalBoard, onComplete) {
       const r = row + offsets[i][0];
       const c = baseCol + offsets[i][1];
       if (r >= 0 && r < CONFIG.rows && c >= 0 && c < CONFIG.cols) {
-        paintCell(ctx, c, r, cell, colorHexes[i]);
+        paintCell(ctx, c, r, cell, colorHexes[i], colors[i]);
       }
     }
     if (row < target && !state.over) {
@@ -600,7 +627,7 @@ function drawPairPreview(canvas, pair) {
     const c = dc;
     const colorVal = colors[j];
     if (colorVal != null) {
-      paintCell(ctx, c, 0, cell, CONFIG.colors[colorVal] || "#fff");
+      paintCell(ctx, c, 0, cell, CONFIG.colors[colorVal] || "#fff", colorVal);
     }
   });
 }
@@ -669,7 +696,8 @@ function drawBoard(canvasId, board, showPiece) {
       const value = board && board[r] ? board[r][c] : null;
       if (value != null) {
         const color = value < 0 ? CONFIG.garbage : CONFIG.colors[value] || "#fff";
-        paintCell(ctx, c, r, cell, color);
+        const imgKey = value < 0 ? "garbage" : value;
+        paintCell(ctx, c, r, cell, color, imgKey);
       }
     }
   }
@@ -680,18 +708,40 @@ function drawBoard(canvasId, board, showPiece) {
     const colors = [state.piece.color, state.piece.color2];
     cells.forEach(([r, c], i) => {
       if (c >= 0 && c < CONFIG.cols) {
-        paintCell(ctx, c, r, cell, CONFIG.colors[colors[i] ?? state.piece.color]);
+        const colorVal = colors[i] ?? state.piece.color;
+        paintCell(ctx, c, r, cell, CONFIG.colors[colorVal], colorVal);
       }
     });
   }
 }
 
-/** セル（ぷよ）を1個描画する */
-function paintCell(ctx, c, r, cell, color) {
+/**
+ * セル（ぷよ）を1個を描画する。
+ * 対応する画像がプリロード済みなら drawImage で描き、無い場合は円描画にフォールバックする。
+ *
+ * @param {CanvasRenderingContext2D} ctx 描画コンテキスト。
+ * @param {number} c 列番号。
+ * @param {number} r 行番号。
+ * @param {number} cell セルの描画サイズ（px）。
+ * @param {string} color フォールバック用の円の色。
+ * @param {number|string} imgKey ぷよ画像のキー（puyoImages のキー）。null なら円描画。
+ */
+function paintCell(ctx, c, r, cell, color, imgKey) {
   ctx.beginPath();
   ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell / 2 - 3, 0, 2 * Math.PI);
   ctx.fillStyle = color;
   ctx.fill();
+  const img = imgKey != null ? puyoImgCache[imgKey] : null;
+  if (img) {
+    // 画像をセルに収める（余白1pxの内側へ収縮・角丸く描画するため円をクリップ）
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell / 2 - 1, 0, 2 * Math.PI);
+    ctx.clip();
+    const margin = 1;
+    ctx.drawImage(img, c * cell + margin, r * cell + margin, cell - margin * 2, cell - margin * 2);
+    ctx.restore();
+  }
 }
 
 /** 画面を切り替える */
@@ -714,6 +764,7 @@ function init() {
   $("softdrop-btn").addEventListener("click", softDrop);
   $("drop-btn").addEventListener("click", hardDrop);
   document.addEventListener("keydown", onKeyDown);
+  preloadPuyoImages();
   // テスト・デバッグ用に現在のゲーム状態を露出する（E2Eでポーリング検証用）
   window.__puyoState = state;
 }

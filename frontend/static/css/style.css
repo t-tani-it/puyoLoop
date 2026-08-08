@@ -91,11 +91,11 @@ select {
   display: none !important;
 }
 
-/* ゲーム画面 */
+/* ゲーム画面（盤面8列x2枚＋NEXT表示を収めるため横を広めに確保） */
 #game-screen {
   text-align: center;
   width: 100%;
-  max-width: 520px;
+  max-width: 620px;
 }
 
 .game-header {

@@ -23,8 +23,8 @@ from .logic import resolve_chain
 from .piece import Piece
 
 # ---- 設定値 ----
-# ぷよの色数（0〜3）。フロント CONFIG.colors と一致させる。
-_PALETTE_COUNT: int = 4
+# ぷよの色数（0〜4）。フロント CONFIG.colors と一致させる。
+_PALETTE_COUNT: int = 5
 # 共有色キューの初期長（ロングゲーム途中でも不足しないよう余裕を持たせる）
 _QUEUE_INITIAL_SIZE: int = 16
 # 不足時に追加補充する色ペア数
@@ -280,12 +280,12 @@ class Game:
         """プレイヤーの2個組ピースを盤上にロック（着地）させる。
 
         Args:
-            col: 組の基準とする列番号。
+col: 組の基準とする列番号。
             rotation: 回転度数（0, 90, 180, 270）。
-            color: 1個目のぷよの色（0〜3）。
-            color2: 2個目のぷよの色（0〜3）。未指定時は color と同じ。
+            color: 1個目のぷよの色（0〜4）。
+            color2: 2個目のぷよの色（0〜4）。未指定時は color と同じ。
 
-        Returns:
+            Returns:
             tuple: (ロック可否, ロックしたセル座標リスト)。
                 配置不可能な場合は (False, None)。
 
@@ -359,11 +359,11 @@ class Game:
         snapshotとして含め、ポーリング再生で1手ずつ等しく表示できる。
 
         Args:
-            color: 1個目のぷよの色（0〜3）。
-            color2: 2個目のぷよの色（0〜3）。未指定時は color と同じ。
-            at: この手の生起時刻（monotonic秒）。未指定時は内部のclock。
+color: 1個目のぷよの色（0〜4）。
+            color2: 2個目のぷよの色（0〜4）。未指定時は color と同じ。
+            at: 処理時の基準時刻。None なら現在時刻を使用。
 
-        Returns:
+            Returns:
             dict: コンピュータの処理結果。
 
         Side Effects: computer_board を変更し、computer_move と

@@ -53,12 +53,13 @@ CONFIG: dict = {
     "app_name": "puyoLoop",
 }
 
-# ゲームボード設定値（ぷよぷよ風の標準的な盤面構成）
+# ゲームボード設定値（ぷよぷよ風の盤面構成）
+# ぷよ色はred/yellow/blue/green/purpleの5色＋おじゃま。盤面は8列x15行。
 BOARD_CONFIG: dict = {
-    "rows": 13,
-    "cols": 6,
-    "puyo_colors": 4,
-    "visible_rows": 12,
+    "rows": 15,
+    "cols": 8,
+    "puyo_colors": 5,
+    "visible_rows": 14,
 }
 
 # 連鎖数に応じて相手へ送る「おじゃまぷよ」の個数（連鎖1〜7+）

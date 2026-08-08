@@ -2,7 +2,7 @@
 # logic.py
 # Purpose : 連鎖・消去・重力・得点の盤面ロジックを管理する（Why）
 # Spec     : 落下後の消去判定を行い、連鎖処理と得点算出を提供する（What）
-# Assumption: ぷよの色は0〜3、おじゃまは -1、空は None（Assumption）
+# Assumption: ぷよの色は0〜4、おじゃまは -1、空は None（Assumption）
 # I/O      : 消去結果・連鎖結果・得点を返す関数群（I/O）
 # Caution  : 盤面は非破壊的に新しい配列を返す（Caution）
 # FutureWork: おじゃまの降下処理を追加（Future Work）
@@ -10,7 +10,7 @@
 # -------------------------------------------------------
 from __future__ import annotations
 
-from ..config import CHAIN_GARBAGE, SCORE_PER_PUYO
+from ..config import BOARD_CONFIG, CHAIN_GARBAGE, SCORE_PER_PUYO
 
 # 4方向チェックの移動ベクトル（上下左右）
 DIRECTIONS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
@@ -32,7 +32,8 @@ def _erase_grid(
     rows = len(grid)
     cols = len(grid[0])
     to_erase: set[tuple[int, int]] = set()
-    removed_per_color: list[int] = [0, 0, 0, 0]
+    # 色別の消去数は色数（puyo_colors）分だけ確保する
+    removed_per_color: list[int] = [0] * BOARD_CONFIG["puyo_colors"]
     visited: set[tuple[int, int]] = set()
 
     for r in range(rows):
