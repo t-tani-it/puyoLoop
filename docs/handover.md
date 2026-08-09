@@ -411,8 +411,11 @@
 
 ---
 
-## Gitコミット履歴（最新36件）
+## Gitコミット履歴（最新39件）
 ```
+61b2ea3 docs: ハンドオーバーメモ更新（フェーズ16: ハイスコアへプレイヤー名表示）
+29d51c2 feat: スタート画面のハイスコア一覧にプレイヤー名を表示
+6f8564d feat: ハイスコアAPIにプレイヤー名をJOINで返却（ScoreResponse.player_name）
 db65b2b docs: ハンドオーバーメモ更新（フェーズ15: ぷよサイズ1.0xとCONFIG集約）
 d94ef65 test: canvasサイズがCONFIG導出値に一致するE2E検証を追加
 4661120 chore: puyoScaleを1.4→1.0へ変更（基本サイズに戻す）
