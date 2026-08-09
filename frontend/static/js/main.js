@@ -13,6 +13,7 @@
  *            2026-08-07 2個別色ピースとNEXTぷよプレビュー（2組）を追加（Change Log）
  *            2026-08-08 共有色キュー対応：サーバから組を供給し、CPU NEXTを表示（Change Log）
  *            2026-08-08 ぷよ画像描画（drawImage）・6色化（purple追加）・盤面を8列x15行へ拡張（Change Log）
+ *            2026-08-08 ぷよ描画を1.4倍化（puyoScale）・NEXT枠を拡大（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
@@ -20,6 +21,7 @@ const CONFIG = {
   rows: 15,
   cols: 8,
   cellSize: 30,
+  puyoScale: 1.4, // ぷよの描画倍率（1.0=セルぴったり。隣セルへはみ出して大きく見せる）
   colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae", "#b388ff"], // ぷよの色（0〜4）
   garbage: "#9e9e9e",
   fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
@@ -727,19 +729,23 @@ function drawBoard(canvasId, board, showPiece) {
  * @param {number|string} imgKey ぷよ画像のキー（puyoImages のキー）。null なら円描画。
  */
 function paintCell(ctx, c, r, cell, color, imgKey) {
+  const cx = c * cell + cell / 2;
+  const cy = r * cell + cell / 2;
+  const radius = (cell / 2) * CONFIG.puyoScale;
   ctx.beginPath();
-  ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell / 2 - 3, 0, 2 * Math.PI);
+  ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
   ctx.fillStyle = color;
   ctx.fill();
   const img = imgKey != null ? puyoImgCache[imgKey] : null;
   if (img) {
-    // 画像をセルに収める（余白1pxの内側へ収縮・角丸く描画するため円をクリップ）
+    // 画像をセル中心基準で拡大描画する（隣セルへはみ出して「大きなぷよ」に見せる）
+    const size = cell * CONFIG.puyoScale;
+    const offset = (cell - size) / 2;
     ctx.save();
     ctx.beginPath();
-    ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell / 2 - 1, 0, 2 * Math.PI);
+    ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
     ctx.clip();
-    const margin = 1;
-    ctx.drawImage(img, c * cell + margin, r * cell + margin, cell - margin * 2, cell - margin * 2);
+    ctx.drawImage(img, c * cell + offset, r * cell + offset, size, size);
     ctx.restore();
   }
 }
