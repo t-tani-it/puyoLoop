@@ -15,6 +15,7 @@
  *            2026-08-08 ぷよ画像描画（drawImage）・6色化（purple追加）・盤面を8列x15行へ拡張（Change Log）
  *            2026-08-08 ぷよ描画を1.4倍化（puyoScale）・NEXT枠を拡大（Change Log）
  *            2026-08-10 ぷよサイズをCONFIGへ集約しcanvas・NEXT枠・レイアウトを自動導出（1.0xへ戻す）（Change Log）
+ *            2026-08-10 ハイスコア一覧にプレイヤー名を表示（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
@@ -156,7 +157,9 @@ async function loadHighScores() {
     list.innerHTML = scores
       .map(
         (s, i) =>
-          `<li>${i + 1}位: 難易度${s.difficulty} / ${s.score}点 (${s.result})</li>`
+          `<li>${i + 1}位: ${
+            s.player_name || "名無し"
+          } / 難易度${s.difficulty} / ${s.score}点 (${s.result})</li>`
       )
       .join("");
   } catch (err) {
