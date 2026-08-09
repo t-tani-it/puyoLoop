@@ -294,12 +294,28 @@
   - 実機確認: `/img/puyo/purple.png` 200(1602736B)、start API で player_board 15 x 8 と色0〜4のplayer_pieceを確認
 - 残タスク: コンピュータAIの強化（連鎖考慮）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
 
+### 13. ぷよ描画サイズの拡大（1.4倍）と .venv 再構築
+- 状態: 完了
+- 内容:
+  - `frontend/static/js/main.js`: `CONFIG.puyoScale: 1.4` を追加し、`paintCell` をセル中心基準の拡大描画へ変更。
+    描画直径が 約28px（セル30px収まり）→ **約42px（1.4倍・隣セルへはみ出し）** になり、ぷよが大きく見える。
+    フォールバック円（画像未ロード時）も同率で拡大。
+  - `frontend/static/index.html`: NEXTプレビュー用 canvas を 60x30 → **72x42** に拡大（1.4倍描画のクリップ回避）。
+  - **環境修復**: `.venv` が Python 3.9.7 で破損しているのを検出（uvicornのclickが3.10未満で起動不可）。
+    Python 3.11.15 で作り直し `pip install -r requirements.txt` で復旧。
+- 結果:
+  - バックエンド: **74件成功 / カバレッジ91.58% / ruff通過**（再構築後の .venv で確認）
+  - E2E: Playwright **13件成功**
+  - 実機確認: サーバー起動→ぷよ画像6枚がプリロードされ、NEXT canvas で円直径約42px（1.4倍）の描画をピクセル検査で確認
+- 残タスク: コンピュータAIの強化（連鎖考慮）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
+
 ---
 
-## Gitコミット履歴（最新27件）
+## Gitコミット履歴（最新28件）
 ```
-ccb98d5 test: 6色消去計上・盤面サイズ変更に伴うテスト整備
+914f358 feat: ぷよ描画を1.4倍化（puyoScale）しNEXTプレビュー枠を拡大
 e881703 feat: 6色化（purple追加）と盤面8列x15行への拡張
+ccb98d5 test: 6色消去計上・盤面サイズ変更に伴うテスト整備
 40734ba feat: ぷよ画像6枚を追加（red/yellow/blue/green/purple/garbage.png）
 d88b4b8 test: CPUポーリングのE2Eテスト追加（モックAPI）
 28594a5 feat: フロントNEXT表示とCPUポーリング再生（1手ずつFIFO再生・over後の結果表示）
