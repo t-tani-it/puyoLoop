@@ -9,6 +9,7 @@
   FutureWork: 勝敗演出・アニメーション、おじゃまぷよ描画（Future Work）
   ChangeLog: 2026-08-07 ゲーム画面追加（Change Log）
   2026-08-08 盤面を8列x15行へ拡張（canvasサイズ更新）（ChangeLog）
+  2026-08-10 canvasサイズをJS（CONFIG導出）で一元設定、直書きのwidth/height属性を除去（ChangeLog）
 -->
 <html lang="ja">
 <head>
@@ -65,22 +66,22 @@
     <div class="boards">
       <div class="board-col">
         <h3>あなた</h3>
-        <canvas id="player-canvas" width="240" height="450"></canvas>
+        <canvas id="player-canvas"></canvas>
         <div class="next-row">
           <span class="next-label">NEXT</span>
-          <canvas id="next-canvas-1" width="72" height="42"></canvas>
+          <canvas id="next-canvas-1"></canvas>
           <span class="next-label">NEXT2</span>
-          <canvas id="next-canvas-2" width="72" height="42"></canvas>
+          <canvas id="next-canvas-2"></canvas>
         </div>
       </div>
       <div class="board-col">
         <h3>コンピュータ</h3>
-        <canvas id="computer-canvas" width="240" height="450"></canvas>
+        <canvas id="computer-canvas"></canvas>
         <div class="next-row">
           <span class="next-label">NEXT</span>
-          <canvas id="next-canvas-c1" width="72" height="42"></canvas>
+          <canvas id="next-canvas-c1"></canvas>
           <span class="next-label">NEXT2</span>
-          <canvas id="next-canvas-c2" width="72" height="42"></canvas>
+          <canvas id="next-canvas-c2"></canvas>
         </div>
       </div>
     </div>

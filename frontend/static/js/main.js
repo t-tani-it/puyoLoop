@@ -14,18 +14,24 @@
  *            2026-08-08 共有色キュー対応：サーバから組を供給し、CPU NEXTを表示（Change Log）
  *            2026-08-08 ぷよ画像描画（drawImage）・6色化（purple追加）・盤面を8列x15行へ拡張（Change Log）
  *            2026-08-08 ぷよ描画を1.4倍化（puyoScale）・NEXT枠を拡大（Change Log）
+ *            2026-08-10 ぷよサイズをCONFIGへ集約しcanvas・NEXT枠・レイアウトを自動導出（1.0xへ戻す）（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
+// ★ぷよの見た目の大きさは cellSize と puyoScale の2項目を手動で変更する。
+//   以下の canvas サイズ・NEXT枠・レイアウトは applyCanvasSizes() が自動導出するため、
+//   他の場所は変更する必要はない。
 const CONFIG = {
   rows: 15,
   cols: 8,
-  cellSize: 30,
-  puyoScale: 1.4, // ぷよの描画倍率（1.0=セルぴったり。隣セルへはみ出して大きく見せる）
+  cellSize: 30, // セル（ます）1個のpx。大きくすると盤面・NEXTが縦横に広がる
+  puyoScale: 1.4, // ぷよの描画倍率（1.0=セルぴったり）。1.4以上だと隣セルへはみ出して大きく見える
   colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae", "#b388ff"], // ぷよの色（0〜4）
   garbage: "#9e9e9e",
   fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
   cpuPollMs: 200, // CPU進行を取得するポーリング間隔（ミリ秒）
+  nextPreviewCount: 2, // NEXTプレビューの表示組数
+  boardGap: 24, // 盤面2枚の間隔（px）。#game-screen の最大幅の自動設定に使う
   // ぷよの画像パス（static/img/puyo/ に用意する。色は5種＋おじゃ計6枚）
   // 画像が無い・読めない場合は円描画（paintCell）へフォールバックする
   puyoImages: {
@@ -37,6 +43,15 @@ const CONFIG = {
     garbage: "/img/puyo/garbage.png",
   },
 };
+
+// ---- 以下は上記CONFIGから自動導出する値（手動変更不要） ----
+// 盤面1枚のcanvasサイズ（px）
+CONFIG.boardWidth = CONFIG.cols * CONFIG.cellSize;
+CONFIG.boardHeight = CONFIG.rows * CONFIG.cellSize;
+// NEXTプレビュー1組のcanvasサイズ（px）。
+// 幅: 2個横並び＋スケール分のはみ出し（cellSize*(1+puyoScale)）、高さ: 1個分の直径（cellSize*puyoScale）
+CONFIG.nextWidth = Math.ceil(CONFIG.cellSize * (1 + CONFIG.puyoScale));
+CONFIG.nextHeight = Math.ceil(CONFIG.cellSize * CONFIG.puyoScale);
 
 // プリロード済みのぷよ画像キャッシュ（key は puyoImages のキー）
 const puyoImgCache = {};
@@ -97,6 +112,32 @@ const state = {
 /** 要素を取得するヘルパー */
 function $(id) {
   return document.getElementById(id);
+}
+
+/**
+ * 全canvasの描画サイズと #game-screen の最大幅を CONFIG から導出して適用する。
+ *
+ * index.html 側でサイズを直書きせず、ここで一元設定することで
+ * CONFIG.cellSize / CONFIG.puyoScale の手動変更が canvas・NEXT枠・レイアウトへ
+ * 自動で波及する。
+ *
+ * Side Effects: window 上の canvas の width/height 属性と #game-screen の
+ *   style.maxWidth を変更する。
+ */
+function applyCanvasSizes() {
+  $("player-canvas").width = CONFIG.boardWidth;
+  $("player-canvas").height = CONFIG.boardHeight;
+  $("computer-canvas").width = CONFIG.boardWidth;
+  $("computer-canvas").height = CONFIG.boardHeight;
+  for (let i = 1; i <= CONFIG.nextPreviewCount; i += 1) {
+    $(`next-canvas-${i}`).width = CONFIG.nextWidth;
+    $(`next-canvas-${i}`).height = CONFIG.nextHeight;
+    $(`next-canvas-c${i}`).width = CONFIG.nextWidth;
+    $(`next-canvas-c${i}`).height = CONFIG.nextHeight;
+  }
+  // 盤面2枚＋間隔＋余白を収める最大幅（盤面サイズ変更時も追随する）
+  const maxWidth = CONFIG.boardWidth * 2 + CONFIG.boardGap + 32;
+  $("game-screen").style.maxWidth = `${maxWidth}px`;
 }
 
 /** ハイスコアをAPIから取得しリストへ描画する */
@@ -771,6 +812,7 @@ function init() {
   $("drop-btn").addEventListener("click", hardDrop);
   document.addEventListener("keydown", onKeyDown);
   preloadPuyoImages();
+  applyCanvasSizes();
   // テスト・デバッグ用に現在のゲーム状態を露出する（E2Eでポーリング検証用）
   window.__puyoState = state;
 }

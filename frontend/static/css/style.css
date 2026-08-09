@@ -7,6 +7,7 @@
  * Caution  : ローカル情報を含めないこと（Caution）
  * FutureWork: 勝敗演出のアニメーションを追加（Future Work）
  * ChangeLog: 2026-08-07 ゲーム画面レイアウト追加（Change Log）
+ *            2026-08-10 #game-screen の max-width は JS（CONFIG導出）が優先設定する
  */
 
 /* 全体のベーススタイル：ポップで可愛い色合い */
@@ -91,7 +92,8 @@ select {
   display: none !important;
 }
 
-/* ゲーム画面（盤面8列x2枚＋NEXT表示を収めるため横を広めに確保） */
+/* ゲーム画面（盤面2枚＋NEXT表示を収める。最大幅は JS の applyCanvasSizes() が
+   CONFIG から導出して内側スタイルで上書きする。ここはフォールバック値） */
 #game-screen {
   text-align: center;
   width: 100%;
