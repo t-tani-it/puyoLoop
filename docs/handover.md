@@ -388,6 +388,27 @@
   - 実機確認: ぷよがセルぴったりの 1.0x 表示、NEXT枠が 60x30 に戻る
 - 残タスク: 連鎖考慮AI（ロードマップ5）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
 
+### 16. スタート画面のハイスコア一覧にプレイヤー名を表示
+- 状態: 完了
+- 方針（ユーザー承認: バックエンドJOIN／「名前 / 難易度 / 点数」形式）:
+  - ハイスコアの一覧が user_id のみで名前が無いため、表示で誰の記録か分からない問題を解消する。
+  - scores と users をJOINしてプレイヤー名をAPI応答へ含め、フロントは1リクエストで表示する。
+- 実装:
+  - `backend/app/schemas.py`: `ScoreResponse` に `player_name: str = ""` を追加
+    （create_score 等の `from_attributes` 経路では ORMに属性が無いため空文字が適用され既存動作を維持）。
+  - `backend/app/api/scores.py`: `list_scores()` で `User` をJOIN
+    （`query.add_entity(User.name).join(...)`）し、`player_name=user.name` を設定してレスポンス構築。
+  - `backend/tests/test_scores.py`: 新設。一覧APIが `player_name` を返すこと・作成レスポンスが
+    空文字フォールバックであること・`utest_` プレフィックス＋scores/users削除で冪等なことを検証。
+  - `frontend/static/js/main.js` `loadHighScores()`: 表示を
+    `1位: たろう / 難易度3 / 120点 (win)` へ変更（`player_name` 空なら `名無し`）。
+- 結果:
+  - バックエンド: **79件成功（新規2件）/ カバレッジ94.02% / ruff全通過**
+  - E2E: Playwright **14件成功**
+  - 実機API確認: `GET /api/scores` の応答に `player_name`（users.name）が含まれること、
+    作成レスポンスは `player_name: ""` になることを TestClient で確認
+- 残タスク: 連鎖考慮AI（ロードマップ5）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
+
 ---
 
 ## Gitコミット履歴（最新36件）
@@ -444,6 +465,7 @@ ed046a1 docs: ハンドオーバーメモ追加とAGENTS.md定常ルール追記
 - [x] コンピュータの落下アニメーションを見える化（残タスク: ロードマップ5/AI強化の前提）
 - [x] コンピュータAIの配置改善（単列縦積み解消・平坦度評価）
 - [x] ぷよサイズのCONFIG集約（1.0x復帰・canvas/NEXT枠を自動導出）
+- [x] ハイスコア一覧へのプレイヤー名表示（scores×users JOIN）
 - [ ] コンピュータAIの強化（連鎖考慮）（残タスク: ロードマップ5）
 - [x] 定期手と交互進行感の演出
 - [x] NEXTぷよ実装（次ぷよプレビュー・ぷよキュー×2）
