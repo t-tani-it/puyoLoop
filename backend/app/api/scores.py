@@ -7,13 +7,14 @@
 # Caution  : 難易度の範囲は config の設定値を参照する（Caution）
 # Future工作: 削除・更新API、プレイヤー毎ベストの追加（Future Work）
 # ChangeLog: 2026-08-07 初版作成（Change Log）
+#            2026-08-10 一覧にプレイヤー名（user.name）をJOINして返却（Change Log）
 # ==============================
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..config import CONFIG
 from ..db import get_db
-from ..models import Score
+from ..models import Score, User
 from ..schemas import ScoreCreate, ScoreResponse
 
 router = APIRouter()
@@ -24,7 +25,7 @@ router = APIRouter()
 def list_scores(
     difficulty: int | None = None, limit: int = 10, db: Session = Depends(get_db)
 ) -> list[ScoreResponse]:
-    """難易度別のハイスコア上位一覧を返す。
+    """難易度別のハイスコア上位一覧を返す（プレイヤー名を含む）。
 
     Args:
         difficulty: 絞り込み難易度（1〜5）。省略時は全難易度。
@@ -33,6 +34,7 @@ def list_scores(
 
     Returns:
         list[ScoreResponse]: スコア降順のハイスコア一覧。
+            player_name には users.name を設定する。
 
     Raises:
         HTTPException: difficulty が範囲外の場合に 400 を返す。
@@ -45,8 +47,26 @@ def list_scores(
     query = db.query(Score)
     if difficulty is not None:
         query = query.filter(Score.difficulty == difficulty)
-    scores = query.order_by(Score.score.desc()).limit(limit).all()
-    return scores
+    # プレイヤー名を表示できるよう users をJOINして取得する
+    rows = (
+        query.add_entity(User.name)
+        .join(User, User.id == Score.user_id)
+        .order_by(Score.score.desc())
+        .limit(limit)
+        .all()
+    )
+    return [
+        ScoreResponse(
+            id=score.id,
+            user_id=score.user_id,
+            player_name=name,
+            difficulty=score.difficulty,
+            score=score.score,
+            result=score.result,
+            played_at=score.played_at,
+        )
+        for score, name in rows
+    ]
 
 
 # スコアを記録する。

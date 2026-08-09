@@ -7,6 +7,7 @@
 # Caution  : ORM と Pydantic を分離し、ConfigDict(from_attributes) を利用する（Caution）
 # Future工作: ゲーム進行用スキーマ（対戦状態等）を追加する（Future Work）
 # ChangeLog: 2026-08-07 初版作成（Change Log）
+#            2026-08-10 ScoreResponse に player_name を追加（Change Log）
 # ==============================
 from datetime import datetime
 
@@ -63,6 +64,8 @@ class ScoreResponse(BaseModel):
     Attributes:
         id: スコアID
         user_id: プレイヤーID
+        player_name: プレイヤー名（一覧時は users をJOINして設定。
+            create_score 等 ORMから直接作る場面では空文字になる）。
         difficulty: 難易度
         score: 獲得スコア
         result: 勝敗結果
@@ -73,6 +76,7 @@ class ScoreResponse(BaseModel):
 
     id: int
     user_id: int
+    player_name: str = ""
     difficulty: int
     score: int
     result: str
