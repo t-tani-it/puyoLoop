@@ -7,6 +7,7 @@
  * 注意: バックエンド未起動のためAPI呼び出しは失敗するが、UI描画は検証する（Caution）
  * 将来: バックエンド連携のゲームフローをE2E検証する（Future Work）
  * 変更: 2026-08-07 スタート画面UIの検証に更新（Change Log）
+ *       2026-08-10 canvasサイズがCONFIG導出値と一致する検証を追加（Change Log）
  */
 const { test, expect } = require("@playwright/test");
 
@@ -52,6 +53,26 @@ test.describe("puyoLoop ゲーム画面UI", () => {
     await expect(page.locator("#softdrop-btn")).toBeHidden();
     await expect(page.locator("#rotate-btn")).toBeHidden();
     await expect(page.locator("#drop-btn")).toBeHidden();
+  });
+
+  test("canvasサイズがCONFIG導出値（240x450 / NEXT 60x30）と一致する", async ({ page }) => {
+    await page.goto("/");
+    // applyCanvasSizes() が CONFIG から自動導出したサイズに設定される（index.html直書きなし）
+    await expect(page.locator("#player-canvas")).toHaveAttribute("width", "240");
+    await expect(page.locator("#player-canvas")).toHaveAttribute("height", "450");
+    await expect(page.locator("#computer-canvas")).toHaveAttribute("width", "240");
+    await expect(page.locator("#computer-canvas")).toHaveAttribute("height", "450");
+    for (const id of [
+      "next-canvas-1",
+      "next-canvas-2",
+      "next-canvas-c1",
+      "next-canvas-c2",
+    ]) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute("width", "60");
+      await expect(page.locator(`#${id}`)).toHaveAttribute("height", "30");
+    }
+    // #game-screen の最大幅も導出値（240*2 + 24 + 32 = 536px）へ追随する
+    await expect(page.locator("#game-screen")).toHaveCSS("max-width", "536px");
   });
 });
 
