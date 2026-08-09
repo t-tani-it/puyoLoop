@@ -1,51 +1,40 @@
 # puyoLoop
 
-Windows11 のブラウザで動作する「ぷよぷよ風 落ち物パズルゲーム」Webアプリケーションです。家族で楽しく遊べることを目的とします。
+Windows11 のブラウザで動作する「ぷよぷよ風 落ち物パズルゲーム」Webアプリ。
+プレイヤー vs コンピュータの対戦（難易度5段階）、NEXTぷよプレビュー、CPU同時進行、
+勝敗演出、ハイスコア自動保存つき。家族で楽しく遊べます。
+（色6種: red/yellow/blue/green/purple/おじゃ、盤面 8列x15行）
 
-## 概要
-- バックエンド：Python 3.11 / FastAPI / SQLite
-- フロントエンド：HTML / CSS / JavaScript（Canvas 2D、vanilla）
-- テスト：pytest / Playwright / GitHub Actions（カバレッジ80%以上）
-- デプロイ：Docker / Render
+## 起動手順（すでにセットアップ済みの場合）
 
-## 主な機能
-- 対戦モード：プレイヤー vs コンピュータ（難易度5段階）
-- ゲーム進行：自動落下・キーボード/ボタン操作（←→移動・回転・ソフトドロップ・即落下）
-- NEXTぷよプレビュー（2組）と2個別色ピース
-- CPU同時進行：サーバ内蔵クロックで定期自動進行、フロント200msポーリングで1手ずつ再生
-- 勝敗演出：おじゃま配信・死滅優先判定・結果オーバーレイ（再開/スタート画面へループ）
-- ハイスコア自動保存・ランキング表示
+1. backend へ移動
+   `cd backend/`
+2. サーバー起動
+   `.venv\Scripts\python.exe -m uvicorn app.main:app --reload`
+3. ブラウザで開く
+   `http://127.0.0.1:8000`
+4. プレイヤー名入力 → 難易度選択 → 「スタート」
+5. 終了はターミナルで `Ctrl + C`
+
+## 初回セットアップ（venv 未作成時のみ）
+```bash
+cd backend/
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+## テスト
+```bash
+cd backend/
+.venv\Scripts\python.exe -m pytest tests
+.venv\Scripts\python.exe -m ruff check app tests
+cd ../frontend/
+npx playwright test
+```
 
 ## 必要環境
 - Python 3.11
-- Node.js（フロントエンドの Playwright 用）
-
-## セットアップ
-### バックエンド
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-ブラウザで http://127.0.0.1:8000 を開いて遊べます。
-
-### テスト
-```bash
-cd backend
-pytest
-ruff check .
-```
-
-### フロントエンド（Playwright）
-```bash
-cd frontend
-npm install
-npx playwright install
-npx playwright test
-```
+- Node.js（Playwright 用）
 
 ## ライセンス
 MIT
