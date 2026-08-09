@@ -361,6 +361,33 @@
       全列が均等に上昇し、満杯到達時も max−min=1（単列縦積みが完全に消失）。
 - 残タスク: 連鎖考慮AI（ロードマップ5）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
 
+### 15. ぷよサイズ1.0x復帰とCONFIG集約リファクタ（手動調整しやすく）
+- 状態: 完了
+- 方針（ユーザー承認: 「E2E追加」「4分割コミット」）:
+  - ぷよ描画倍率を 1.4x → **1.0x** へ戻す。
+  - ぷよの見た目サイズを「1箇所（CONFIG.cellSize / CONFIG.puyoScale）」の手動変更だけで
+    盤面canvas・NEXT枠・レイアウト全体へ波及するよう、ハードコードを排除してリファクタする。
+- 実装:
+  - `frontend/static/js/main.js`:
+    - `CONFIG.puyoScale: 1.4 → 1.0`。`cellSize` / `puyoScale` を手動変更ポイントとする
+      ガイドコメントを追加。`nextPreviewCount` / `boardGap` を追加。
+    - CONFIG直後の自動導出ブロックを追加（手動変更不要）:
+      `boardWidth = cols*cellSize` / `boardHeight = rows*cellSize` /
+      `nextWidth = cellSize*(1+puyoScale)` / `nextHeight = cellSize*puyoScale`。
+    - `applyCanvasSizes()` を新設し `init()` から呼び出し、6つのcanvasの width/height と
+      `#game-screen.style.maxWidth`（boardWidth*2 + boardGap + 32）を一元設定。
+  - `frontend/static/index.html`: 6つのcanvasについていた width/height 属性を除去
+    （JS導出へ一本化し、直書きのパラメータ重複を排除）。
+  - `frontend/static/css/style.css`: `#game-screen max-width:620px` はフォールバック値とし、
+    JSが内側styleで優先上書きする旨をコメント化。
+  - `frontend/tests/example.spec.js`: 「canvasサイズがCONFIG導出値と一致する」E2Eテストを追加
+    （盤面 240x450 / NEXT 60x30 / max-width 536px、いずれも scale=1.0 での導出値）。
+- 結果:
+  - E2E: Playwright **14件成功**（新規1件含む）
+  - バックエンド: **77件成功 / カバレッジ92.27%**（無変更・回帰なし）/ ruff通過
+  - 実機確認: ぷよがセルぴったりの 1.0x 表示、NEXT枠が 60x30 に戻る
+- 残タスク: 連鎖考慮AI（ロードマップ5）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
+
 ---
 
 ## Gitコミット履歴（最新32件）
@@ -412,6 +439,7 @@ ed046a1 docs: ハンドオーバーメモ追加とAGENTS.md定常ルール追記
 - [x] コンピュータ盤面の描画反映（現在は空盤面表示）
 - [x] コンピュータの落下アニメーションを見える化（残タスク: ロードマップ5/AI強化の前提）
 - [x] コンピュータAIの配置改善（単列縦積み解消・平坦度評価）
+- [x] ぷよサイズのCONFIG集約（1.0x復帰・canvas/NEXT枠を自動導出）
 - [ ] コンピュータAIの強化（連鎖考慮）（残タスク: ロードマップ5）
 - [x] 定期手と交互進行感の演出
 - [x] NEXTぷよ実装（次ぷよプレビュー・ぷよキュー×2）
