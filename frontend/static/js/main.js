@@ -16,6 +16,7 @@
  *            2026-08-08 ぷよ描画を1.4倍化（puyoScale）・NEXT枠を拡大（Change Log）
  *            2026-08-10 ぷよサイズをCONFIGへ集約しcanvas・NEXT枠・レイアウトを自動導出（1.0xへ戻す）（Change Log）
  *            2026-08-10 ハイスコア一覧にプレイヤー名を表示（Change Log）
+ *            2026-08-10 ぷよ描画を1.3xへ変更し、縦横比を保持（潰れ補正）・NEXT枠の収まり調整（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
@@ -26,7 +27,7 @@ const CONFIG = {
   rows: 15,
   cols: 8,
   cellSize: 30, // セル（ます）1個のpx。大きくすると盤面・NEXTが縦横に広がる
-  puyoScale: 1.0, // ぷよの描画倍率（1.0=セルぴったり）。1.4以上だと隣セルへはみ出して大きく見える
+  puyoScale: 1.3, // ぷよの描画倍率（1.0=セルぴったり。1.3等にすると隣セルへはみ出して大きく見える）
   colors: ["#ff4081", "#ffd740", "#40c4ff", "#69f0ae", "#b388ff"], // ぷよの色（0〜4）
   garbage: "#9e9e9e",
   fallIntervalMs: 450, // 自動落下の間隔（ミリ秒）
@@ -669,6 +670,12 @@ function drawPairPreview(canvas, pair) {
   const cell = CONFIG.cellSize;
   const cells = [[0, 0], [0, 1]];
   const colors = [pair.color, pair.color2];
+  // ぷよ径がセルより大きい場合は枠へ収まるよう、中央へ寄せて描画する
+  // （先頭の球が枠の左・上で切れないように pad 分だけ平行移動）
+  const radius = (cell / 2) * CONFIG.puyoScale;
+  const pad = Math.max(0, radius - cell / 2);
+  ctx.save();
+  ctx.translate(pad, pad);
   cells.forEach(([dr, dc], j) => {
     const c = dc;
     const colorVal = colors[j];
@@ -676,6 +683,7 @@ function drawPairPreview(canvas, pair) {
       paintCell(ctx, c, 0, cell, CONFIG.colors[colorVal] || "#fff", colorVal);
     }
   });
+  ctx.restore();
 }
 
 /** 勝敗結果をオーバーレイ（結果演出）で表示する */
@@ -782,14 +790,21 @@ function paintCell(ctx, c, r, cell, color, imgKey) {
   ctx.fill();
   const img = imgKey != null ? puyoImgCache[imgKey] : null;
   if (img) {
-    // 画像をセル中心基準で拡大描画する（隣セルへはみ出して「大きなぷよ」に見せる）
-    const size = cell * CONFIG.puyoScale;
-    const offset = (cell - size) / 2;
+    // 画像をセル中心基準で描画する。ソース画像が非正方形（例 red 445x535）でも
+    // 縦横比を保って拡大（contain）し、球が潰れないようにする。
+    const target = cell * CONFIG.puyoScale;
+    const iw = img.naturalWidth || img.width;
+    const ih = img.naturalHeight || img.height;
+    const s = target / Math.max(iw, ih);
+    const dw = iw * s;
+    const dh = ih * s;
+    const dx = c * cell + (cell - dw) / 2;
+    const dy = r * cell + (cell - dh) / 2;
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
     ctx.clip();
-    ctx.drawImage(img, c * cell + offset, r * cell + offset, size, size);
+    ctx.drawImage(img, dx, dy, dw, dh);
     ctx.restore();
   }
 }
