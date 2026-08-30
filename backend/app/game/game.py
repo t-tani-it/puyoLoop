@@ -374,6 +374,7 @@ color: 1個目のぷよの色（0〜4）。
         move = choose_move(
             self.computer_board,
             color,
+            color2=secondary,
             difficulty=self.difficulty,
             landing=self._compute_landing,
         )
