@@ -17,6 +17,8 @@
  *            2026-08-10 ぷよサイズをCONFIGへ集約しcanvas・NEXT枠・レイアウトを自動導出（1.0xへ戻す）（Change Log）
  *            2026-08-10 ハイスコア一覧にプレイヤー名を表示（Change Log）
  *            2026-08-10 ぷよ描画を1.3xへ変更し、縦横比を保持（潰れ補正）・NEXT枠の収まり調整（Change Log）
+ *            2026-08-10 ぷよ画像の描画をcontain→coverへ変更し、丸い枠いっぱいに表示（Change Log）
+ *            2026-08-10 レイアウト3列化: NEXTプレビューを中央エリアへ集約、左右へおじゃま表示エリア（枠のみ）を追加（Change Log）
  */
 
 // 設定値：盤面・セルの大きさ・色・落下速度・ぷよ画像パス
@@ -137,8 +139,10 @@ function applyCanvasSizes() {
     $(`next-canvas-c${i}`).width = CONFIG.nextWidth;
     $(`next-canvas-c${i}`).height = CONFIG.nextHeight;
   }
-  // 盤面2枚＋間隔＋余白を収める最大幅（盤面サイズ変更時も追随する）
-  const maxWidth = CONFIG.boardWidth * 2 + CONFIG.boardGap + 32;
+  // 中央NEXTエリアの幅を盤面幅に揃える（cellSize変更時も追随する）
+  $("next-area").style.width = `${CONFIG.boardWidth}px`;
+  // 盤面2枚＋中央NEXTエリア＋間隔2つ＋余白を収める最大幅（盤面サイズ変更時も追随する）
+  const maxWidth = CONFIG.boardWidth * 3 + CONFIG.boardGap * 2 + 32;
   $("game-screen").style.maxWidth = `${maxWidth}px`;
 }
 
@@ -791,11 +795,12 @@ function paintCell(ctx, c, r, cell, color, imgKey) {
   const img = imgKey != null ? puyoImgCache[imgKey] : null;
   if (img) {
     // 画像をセル中心基準で描画する。ソース画像が非正方形（例 red 445x535）でも
-    // 縦横比を保って拡大（contain）し、球が潰れないようにする。
+    // 縦横比を保って拡大（cover）し、丸い枠いっぱいに画像を表示する。
+    // はみ出し部分は下記の clip で丸く切り取られる。
     const target = cell * CONFIG.puyoScale;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
-    const s = target / Math.max(iw, ih);
+    const s = target / Math.min(iw, ih);
     const dw = iw * s;
     const dh = ih * s;
     const dx = c * cell + (cell - dw) / 2;

@@ -8,6 +8,7 @@
  * FutureWork: 勝敗演出のアニメーションを追加（Future Work）
  * ChangeLog: 2026-08-07 ゲーム画面レイアウト追加（Change Log）
  *            2026-08-10 #game-screen の max-width は JS（CONFIG導出）が優先設定する
+ *            2026-08-10 3列レイアウト化: 中央NEXTエリア（next-panel）とおじゃま表示エリア（枠のみ）を追加（Change Log）
  */
 
 /* 全体のベーススタイル：ポップで可愛い色合い */
@@ -138,6 +139,58 @@ canvas {
   font-size: 0.75em;
   font-weight: bold;
   color: #ff6bb6;
+}
+
+/* おじゃまぷよ表示エリア（現在は枠のみ。送信予告は後続フェーズで実装） */
+.garbage-area {
+  background: #fafafa;
+  border: 3px dashed #ffb0d0;
+  border-radius: 12px;
+  margin: 0.2em 0 0.6em;
+  padding: 0.4em 0.6em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-height: 2.2em;
+}
+
+.garbage-label {
+  font-size: 0.75em;
+  font-weight: bold;
+  color: #888;
+}
+
+.garbage-count {
+  font-size: 1.1em;
+  font-weight: bold;
+  color: #ff6bb6;
+}
+
+/* 中央NEXTぷよ表示エリア（盤面幅に合わせた固定幅で縦2段） */
+.next-area {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+}
+
+.next-panel {
+  background: #fff;
+  border: 3px solid #ffb0d0;
+  border-radius: 12px;
+  padding: 0.6em 0.4em;
+  text-align: center;
+}
+
+.next-panel h4 {
+  color: #ff6bb6;
+  margin: 0 0 0.3em;
+}
+
+.next-panel canvas {
+  border: none;
+  background: transparent;
 }
 
 .controls {

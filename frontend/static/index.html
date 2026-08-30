@@ -10,6 +10,7 @@
   ChangeLog: 2026-08-07 ゲーム画面追加（Change Log）
   2026-08-08 盤面を8列x15行へ拡張（canvasサイズ更新）（ChangeLog）
   2026-08-10 canvasサイズをJS（CONFIG導出）で一元設定、直書きのwidth/height属性を除去（ChangeLog）
+  2026-08-10 3列レイアウト化: NEXTプレビューを中央エリアへ集約、左右へおじゃま表示エリア（枠のみ）を追加（ChangeLog）
 -->
 <html lang="ja">
 <head>
@@ -66,23 +67,41 @@
     <div class="boards">
       <div class="board-col">
         <h3>あなた</h3>
+        <!-- おじゃまぷよ表示エリア（枠のみ。送信予告は後続フェーズで実装） -->
+        <div class="garbage-area">
+          <span class="garbage-label">おじゃま</span>
+          <span id="player-garbage-count" class="garbage-count">0</span>
+        </div>
         <canvas id="player-canvas"></canvas>
-        <div class="next-row">
-          <span class="next-label">NEXT</span>
-          <canvas id="next-canvas-1"></canvas>
-          <span class="next-label">NEXT2</span>
-          <canvas id="next-canvas-2"></canvas>
+      </div>
+      <div class="board-col next-area" id="next-area">
+        <div class="next-panel">
+          <h4>あなた</h4>
+          <div class="next-row">
+            <span class="next-label">NEXT</span>
+            <canvas id="next-canvas-1"></canvas>
+            <span class="next-label">NEXT2</span>
+            <canvas id="next-canvas-2"></canvas>
+          </div>
+        </div>
+        <div class="next-panel">
+          <h4>コンピュータ</h4>
+          <div class="next-row">
+            <span class="next-label">NEXT</span>
+            <canvas id="next-canvas-c1"></canvas>
+            <span class="next-label">NEXT2</span>
+            <canvas id="next-canvas-c2"></canvas>
+          </div>
         </div>
       </div>
       <div class="board-col">
         <h3>コンピュータ</h3>
-        <canvas id="computer-canvas"></canvas>
-        <div class="next-row">
-          <span class="next-label">NEXT</span>
-          <canvas id="next-canvas-c1"></canvas>
-          <span class="next-label">NEXT2</span>
-          <canvas id="next-canvas-c2"></canvas>
+        <!-- おじゃまぷよ表示エリア（枠のみ。送信予告は後続フェーズで実装） -->
+        <div class="garbage-area">
+          <span class="garbage-label">おじゃま</span>
+          <span id="computer-garbage-count" class="garbage-count">0</span>
         </div>
+        <canvas id="computer-canvas"></canvas>
       </div>
     </div>
     <div class="controls">

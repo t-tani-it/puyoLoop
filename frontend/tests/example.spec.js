@@ -9,6 +9,7 @@
  * 変更: 2026-08-07 スタート画面UIの検証に更新（Change Log）
  *       2026-08-10 canvasサイズがCONFIG導出値と一致する検証を追加（Change Log）
  *       2026-08-10 NEXT canvas期待値を1.3x導出（69x39）へ更新（Change Log）
+ *       2026-08-10 #game-screen 最大幅期待値を3列レイアウト分（800px）へ更新（Change Log）
  */
 const { test, expect } = require("@playwright/test");
 
@@ -72,8 +73,8 @@ test.describe("puyoLoop ゲーム画面UI", () => {
       await expect(page.locator(`#${id}`)).toHaveAttribute("width", "69");
       await expect(page.locator(`#${id}`)).toHaveAttribute("height", "39");
     }
-    // #game-screen の最大幅も導出値（240*2 + 24 + 32 = 536px）へ追随する
-    await expect(page.locator("#game-screen")).toHaveCSS("max-width", "536px");
+    // #game-screen の最大幅も導出値（240*3 + 24*2 + 32 = 800px）へ追随する
+    await expect(page.locator("#game-screen")).toHaveCSS("max-width", "800px");
   });
 });
 
