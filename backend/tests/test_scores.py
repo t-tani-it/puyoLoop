@@ -45,9 +45,10 @@ def test_scores_list_includes_player_name() -> None:
     assert user_resp.status_code == 201
     user_id = user_resp.json()["id"]
 
+    # 記録済みスコアが増えても上位に見えるよう、確実にトップへ入る高スコアを使う
     score_resp = client.post(
         "/api/scores",
-        json={"user_id": user_id, "difficulty": 3, "score": 120, "result": "win"},
+        json={"user_id": user_id, "difficulty": 3, "score": 999999, "result": "win"},
     )
     assert score_resp.status_code == 201
 
@@ -57,7 +58,7 @@ def test_scores_list_includes_player_name() -> None:
     assert entry is not None
     assert entry["player_name"] == name
     assert entry["difficulty"] == 3
-    assert entry["score"] == 120
+    assert entry["score"] == 999999
     _cleanup(name)
 
 
