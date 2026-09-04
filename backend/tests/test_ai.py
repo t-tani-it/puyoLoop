@@ -11,7 +11,15 @@
 # ---------------------------------------------------------------
 import random
 
-from app.game.ai import _compute_landing, choose_move, simulate_drop
+from app.game.ai import (
+    _build_score,
+    _compute_landing,
+    _lookahead_best_chain,
+    _shape_score,
+    choose_move,
+    is_terminal_height,
+    simulate_drop,
+)
 from app.game.board import Board
 from app.game.logic import resolve_chain
 from app.game.piece import Piece
@@ -158,3 +166,83 @@ def test_choose_move_uses_color2_for_chain() -> None:
     move = choose_move(board, color=1, color2=0, difficulty=5)
     assert _simulate_move_chain(board, move, color=1, color2=0) >= 1
     assert _simulate_move_chain(board, move, color=1, color2=1) == 0
+
+
+def test_lookahead_best_chain_detects_future_chain() -> None:
+    """2手読みが、自分が置かない列の既存3連結を次手で連鎖できることを検出する。
+
+    列2に color0 が3連結。現在の手（color1縦2個）を同色の無い遠い列7へ置いても
+    即時連鎖しないが、次手に color0 の2個組が来れば列2の3連結に重ねて連鎖できる。
+    _lookahead_best_chain が2手目の連鎖数（>=1）を返すことを確認する。
+    """
+    board = Board(rows=15, cols=8)
+    board.set_cell(12, 2, 0)
+    board.set_cell(13, 2, 0)
+    board.set_cell(14, 2, 0)
+    cells = [(13, 7), (14, 7)]
+    chain2 = _lookahead_best_chain(
+        board, cells, color=1, color2=1, next_color=0, next_color2=0
+    )
+    assert chain2 >= 1
+
+
+def test_choose_move_difficulty5_with_next_pair() -> None:
+    """next_pair を渡した難易度5は着地可能な手を返す（回帰・フォールバック不要）。"""
+    board = Board(rows=15, cols=8)
+    move = choose_move(
+        board, color=1, color2=1, difficulty=5, next_pair=(0, 0)
+    )
+    piece = Piece(1, row=-1, col=move["col"], rotation=move["rotation"])
+    assert _compute_landing(board, piece) is not None
+
+
+def test_build_score_difficulty4_prefers_future_chain() -> None:
+    """難易度4は将来連鎖（chain2）が大きい手を優先する。
+
+    同一の連鎖数・おじゃま・形状で chain2 のみ異なる場合、
+    chain2 が大きい方が評価タプルとして小さく（優位）なることを確認する。
+    """
+    score_none = _build_score(1, 12, 2, 4, 1, 0, 3, difficulty=4, chain2=0)
+    score_future = _build_score(1, 12, 2, 4, 1, 0, 3, difficulty=4, chain2=2)
+    assert score_future < score_none
+
+
+def test_shape_score_rewards_same_color_adjacency() -> None:
+    """形状スコアは同色が隣接する配置を加点（スコアを下げる）する。
+
+    空盤面で同色2個を横並びで置く配置は -1 ずつ（計-2 程度）になり、
+    離れた列に置く配置（隣接なし）よりスコアが小さく（良く）なる。
+    """
+    board = Board(rows=15, cols=8)
+    adjacent = _shape_score(board, [(14, 3), (14, 4)], 1, 1)
+    isolated = _shape_score(board, [(14, 3), (14, 5)], 2, 2)
+    assert adjacent < isolated
+
+
+def test_shape_score_penalizes_monotonic_staircase() -> None:
+    """形状スコアは単調に増減する階段状の列高さをペナルティにする。
+
+    空盤面に対し、左から右へ厳密に高さが増えるように2個を置く手（col0→col7を
+    繋がない配置では作れないため、少なくとも階段ペナルティが働くケースを
+    検証する）として、同色を斜面に置いたスコアが通常配置（0〜同色隣接）より
+    悪くなることを確認する。
+    """
+    board = Board(rows=15, cols=8)
+    # 通常: 隣接同色 → 負値（加点）。
+    flat = _shape_score(board, [(14, 3), (14, 4)], 1, 1)
+    # 階段風: 列 c に c+1 個積んで列高さを単調増加にする（横連結を避け単調化）
+    for c in range(8):
+        height = c + 1
+        for r in range(height):
+            board.set_cell(14 - r, c, c % 2)
+    stair = _shape_score(board, [], 1, 1)
+    assert stair > flat
+
+
+def test_is_terminal_height() -> None:
+    """上端一歩手前（rows-2）まで積まれた盤面を危険と判定する。"""
+    board = Board(rows=15, cols=8)
+    assert not is_terminal_height(board)
+    for r in range(13):
+        board.set_cell(r, 0, 1)
+    assert is_terminal_height(board)
