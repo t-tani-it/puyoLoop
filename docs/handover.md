@@ -322,6 +322,39 @@
   - E2E: Playwright **13件成功** / バックエンド **74件成功 / カバレッジ94.67% / ruff通過**
 - 残タスク: コンピュータAIの強化（連鎖考慮）・壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。
 
+### 13.2 コンピュータAIの連鎖2手読みと形作り強化
+- 状態: 完了
+- 方針（ユーザー承認: 推奨案1+2 = 2手読み（ビーム幅8）＋ 形作り評価）:
+  - 1手先評価のみで弱いため、NEXT組を読む2手読み（ミニマックス的ビーム探索）と、
+    連鎖の種を作る形評価（段差・同色隣接・谷）を追加する。
+- 実装:
+  - `backend/app/game/ai.py`:
+    - `choose_move(..., next_pair=None, beam_width=8)` を追加。`next_pair` 指定時、
+      難易度4〜5のみ2手読みを行う（それ以外は従来の1手評価へフォールバック）。
+      1手目上位をビーム幅（既定8）に絞り、各枝で2手目（next_pairの32手）を仮置きして
+      将来最大連鎖 `chain2` を計測し、評価タプルへ加える。
+    - `_lookahead_best_chain()`: 1手目を配置・連鎖解決した盤へ2手目を展開し最良連鎖を返す
+      （コピー盤面のみ使用し非破壊）。
+    - `_shape_score()`: 配置後の形状評価。段差（隣接列差2以上+2）、単調階段（+4）、
+      谷（両隣より2以上低い+3）、同色隣接（1接続ごと-1加点＝連鎖の芽）。
+    - `_build_score()` 拡張: 難易度4〜5は「連鎖→将来連鎖→おじゃま→形状→平坦」、
+      3は「平坦→連鎖→形状」、1〜2は「平坦→連鎖→形状」の優先順位で比較。
+    - `is_terminal_height()` を追加（上端一歩手前 rows-2 の判定）。
+  - `backend/app/game/game.py`: `apply_computer_turn` で `computer_next_pairs(1)[0]` を
+    `next_pair` として `choose_move` へ渡す（2手読みの供給）。
+  - `backend/tests/test_ai.py`:
+    - 追加6件: `test_lookahead_best_chain_detects_future_chain`（遠い列の3連結を次手で連鎖できることを2手読みが検出）
+      / `test_choose_move_difficulty5_with_next_pair`（回帰）/ `test_build_score_difficulty4_prefers_future_chain`
+      / `test_shape_score_rewards_same_color_adjacency` / `test_shape_score_penalizes_monotonic_staircase`
+      / `test_is_terminal_height`。
+- 結果:
+  - バックエンド: **87件成功（新規6件）/ カバレッジ93.77% / ruff全通過**
+  - E2E: Playwright **14件成功**（回帰なし・フロント無変更）
+  - 性能: 2手読み1手あたり最悪約37.5ms（難易度5・40回計測）。CPU間隔700ms枠内に十分収まる。
+  - 機能確認: `next_pair` 指定時に難易度5が2手読みで将来連鎖を考慮して手を選ぶこと、
+    1〜3は平坦優先の従来挙動を維持（後方互換）。
+- 残タスク: 壁キック・ACTIVE_GAMES 永続化は従来どおり未対応。2手先探索で十分強い（強化学習は対象外）。
+
 ### 14. コンピュータAIの配置改善（単列縦積みの解消・平坦度評価）
 - 状態: 完了
 - 方針（ユーザー承認: 「均等積みのみ」スコープ）:
@@ -528,6 +561,7 @@ ed046a1 docs: ハンドオーバーメモ追加とAGENTS.md定常ルール追記
 - [x] ハイスコア一覧へのプレイヤー名表示（scores×users JOIN）
 - [x] ぷよ描画の1.3x化と縦横比保持（潰れ補正）
 - [x] コンピュータAIの強化（連鎖考慮）（残タスク: ロードマップ5）
+- [x] コンピュータAIの連鎖2手読み（ビーム幅8）と形作り評価（段差・同色隣接・谷）
 - [x] 定期手と交互進行感の演出
 - [x] NEXTぷよ実装（次ぷよプレビュー・ぷよキュー×2）
 - [x] ぷよ組の2色化（ギャップ対応）
