@@ -371,12 +371,14 @@ color: 1個目のぷよの色（0〜4）。
         """
         now = self._clock() if at is None else at
         secondary = color2 if color2 is not None else color
+        next_pair = self.computer_next_pairs(1)[0]
         move = choose_move(
             self.computer_board,
             color,
             color2=secondary,
             difficulty=self.difficulty,
             landing=self._compute_landing,
+            next_pair=next_pair,
         )
         piece = Piece(color, row=-1, col=move["col"], rotation=move["rotation"])
         cells = self._compute_landing(self.computer_board, piece)
