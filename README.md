@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="charts/puyoLoopの遊び方と対戦フロー.png" alt="puyoLoopの紹介バナー">
+</p>
+
 # puyoLoop
 
 Windows11 のブラウザで動作する「ぷよぷよ風 落ち物パズルゲーム」Webアプリ。
